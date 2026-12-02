@@ -1,0 +1,103 @@
+import { Building2, ClipboardCheck, LayoutDashboard, LogOut, Users } from "lucide-react";
+import type { ComponentType } from "react";
+import { NavLink, Outlet } from "react-router";
+import { useAuth } from "../lib/auth";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: ComponentType<{ className?: string }>;
+  ready: boolean;
+  visible: boolean;
+}
+
+export default function Layout() {
+  const { profile, signOut, can } = useAuth();
+
+  const items: NavItem[] = [
+    { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true, visible: true },
+    { to: "/employees", label: "Employees", icon: Users, ready: false, visible: can("hr.employee.view") },
+    {
+      to: "/approvals",
+      label: "Approvals",
+      icon: ClipboardCheck,
+      ready: false,
+      visible: can("hr.request.approve") || can("hr.request.view"),
+    },
+    { to: "/setup", label: "Branches & setup", icon: Building2, ready: false, visible: can("core.config.manage") },
+  ];
+
+  const initials = profile ? `${profile.first_name[0] ?? ""}${profile.last_name[0] ?? ""}` : "";
+
+  return (
+    <div className="flex h-full">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-white">
+        <div className="flex items-center gap-2 px-4 py-4">
+          <div className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-white">PB</div>
+          <div className="leading-tight">
+            <div className="text-sm font-semibold">Panoy Balutan</div>
+            <div className="text-xs text-stone-500">IBMS</div>
+          </div>
+        </div>
+
+        <nav className="flex-1 space-y-0.5 px-2">
+          {items
+            .filter((i) => i.visible)
+            .map((item) =>
+              item.ready ? (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end
+                  className={({ isActive }) =>
+                    `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
+                      isActive ? "bg-brand-50 font-medium text-brand-700" : "text-stone-700 hover:bg-stone-100"
+                    }`
+                  }
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                </NavLink>
+              ) : (
+                <span
+                  key={item.to}
+                  title="Coming next"
+                  className="flex cursor-default items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-400"
+                >
+                  <item.icon className="size-4" />
+                  {item.label}
+                  <span className="ml-auto rounded bg-stone-100 px-1.5 text-[10px] uppercase tracking-wide">Soon</span>
+                </span>
+              ),
+            )}
+        </nav>
+
+        <div className="border-t border-stone-100 p-3">
+          <div className="flex items-center gap-2">
+            <div className="flex size-8 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-sm font-medium">
+                {profile?.first_name} {profile?.last_name}
+              </div>
+              <div className="truncate text-xs text-stone-500">{profile?.position_title}</div>
+            </div>
+            <button
+              onClick={() => void signOut()}
+              title="Sign out"
+              aria-label="Sign out"
+              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+            >
+              <LogOut className="size-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main className="min-w-0 flex-1 overflow-y-auto">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

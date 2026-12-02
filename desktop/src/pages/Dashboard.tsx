@@ -1,0 +1,65 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
+import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
+import ExpiringDocuments from "../components/dashboard/ExpiringDocuments";
+import Headcount from "../components/dashboard/Headcount";
+import PendingApprovals from "../components/dashboard/PendingApprovals";
+import RecentActivity from "../components/dashboard/RecentActivity";
+import StatCards from "../components/dashboard/StatCards";
+import { Empty } from "../components/ui";
+import { useAuth, useRoleTitle } from "../lib/auth";
+import { greeting, todayLong } from "../lib/format";
+
+export default function Dashboard() {
+  const { profile, can } = useAuth();
+  const title = useRoleTitle();
+  const qc = useQueryClient();
+
+  // Each widget appears only for users whose permissions allow it.
+  // The database enforces the same rules (RLS); this just avoids empty cards.
+  const show = {
+    stats: can("hr.employee.view"),
+    approvals: can("hr.request.approve") || can("hr.request.view") || can("hr.request.submit"),
+    headcount: can("hr.employee.view"),
+    expiring: can("hr.document.view"),
+    activity: can("audit.view"),
+    noLogin: can("core.config.manage") || can("hr.employee.edit"),
+  };
+  const anything = Object.values(show).some(Boolean);
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      <header className="flex flex-wrap items-end gap-3">
+        <div>
+          <p className="text-xs font-medium uppercase tracking-wide text-brand-700">{title}</p>
+          <h1 className="text-2xl font-semibold">
+            {greeting()}, {profile?.first_name}
+          </h1>
+          <p className="text-sm text-stone-500">{todayLong()}</p>
+        </div>
+        <button
+          onClick={() => void qc.invalidateQueries({ queryKey: ["dashboard"] })}
+          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+        >
+          <RefreshCw className="size-4" /> Refresh
+        </button>
+      </header>
+
+      {show.stats && <StatCards />}
+
+      <div className="grid gap-5 xl:grid-cols-3">
+        {show.approvals && <PendingApprovals />}
+        {show.headcount && <Headcount />}
+        {show.expiring && <ExpiringDocuments />}
+        {show.activity && <RecentActivity />}
+        {show.noLogin && <AccountsWithoutLogin />}
+      </div>
+
+      {!anything && (
+        <div className="rounded-xl border border-stone-200 bg-white">
+          <Empty>Your dashboard items will appear here as more modules are added.</Empty>
+        </div>
+      )}
+    </div>
+  );
+}

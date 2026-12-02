@@ -1,0 +1,248 @@
+// Seeds realistic demo HR data into the LOCAL Supabase stack, using the
+// real API and the real approval workflow (CEO approves, HR registers...).
+//
+//   cd server
+//   npx supabase db reset      # start clean
+//   pnpm seed:demo
+//
+// Logins are written to server/.demo-credentials.txt (git-ignored).
+// Set DEMO_PASSWORD to choose the password; otherwise one is generated.
+
+import { createClient } from "@supabase/supabase-js";
+import { execSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const serverDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// ---- connection (local stack only) -----------------------------------
+const statusText = execSync("npx supabase status -o env", { cwd: serverDir, encoding: "utf8" });
+const env = Object.fromEntries(
+  statusText
+    .split(/\r?\n/)
+    .map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/))
+    .filter(Boolean)
+    .map((m) => [m[1], m[2]]),
+);
+const url = env.API_URL;
+const serviceKey = env.SECRET_KEY || env.SERVICE_ROLE_KEY;
+const anonKey = env.PUBLISHABLE_KEY || env.ANON_KEY;
+if (!url || !serviceKey || !anonKey) throw new Error("Could not read local Supabase keys. Is `npx supabase start` running?");
+if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(url)) throw new Error(`Refusing to seed a non-local database: ${url}`);
+
+const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
+const admin = createClient(url, serviceKey, noSession);
+const password = process.env.DEMO_PASSWORD ?? `Demo-${randomBytes(6).toString("base64url")}`;
+
+// ---- helpers ------------------------------------------------------------
+const must = (res, what) => {
+  if (res.error) throw new Error(`${what}: ${res.error.message}`);
+  return res.data;
+};
+const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+async function createLogin(email) {
+  const data = must(await admin.auth.admin.createUser({ email, password, email_confirm: true }), `create login ${email}`);
+  return data.user.id;
+}
+
+async function signedIn(email) {
+  const c = createClient(url, anonKey, noSession);
+  must(await c.auth.signInWithPassword({ email, password }), `sign in ${email}`);
+  return c;
+}
+
+// ---- reference data -------------------------------------------------------
+const existing = await admin.schema("hr").from("employees").select("id", { count: "exact", head: true });
+if (existing.count) {
+  console.error("Employees already exist. Run `npx supabase db reset` first, then seed again.");
+  process.exit(1);
+}
+
+const bu = must(await admin.schema("core").from("business_units").select("id").eq("code", "PB").single(), "business unit");
+const branchRows = must(await admin.schema("core").from("branches").select("id, name"), "branches");
+const deptRows = must(await admin.schema("core").from("departments").select("id, code"), "departments");
+const roleRows = must(await admin.schema("hr").from("roles").select("id, code"), "roles");
+const branch = Object.fromEntries(branchRows.map((b) => [b.name, b.id]));
+const dept = Object.fromEntries(deptRows.map((d) => [d.code, d.id]));
+const role = Object.fromEntries(roleRows.map((r) => [r.code, r.id]));
+
+// ---- workflow helpers (act as a signed-in employee) -------------------------
+async function register(client, e) {
+  const row = must(
+    await client
+      .schema("hr")
+      .from("employees")
+      .insert({
+        business_unit_id: bu.id,
+        branch_id: e.branch ? branch[e.branch] : null,
+        department_id: dept[e.dept],
+        first_name: e.first,
+        last_name: e.last,
+        mobile: e.mobile,
+        email: e.email ?? null,
+        position_title: e.position,
+        employment_type: e.type ?? "regular",
+        date_hired: e.hired ?? day(-120),
+        privacy_consent_version: "2026-12",
+        privacy_consent_at: new Date().toISOString(),
+      })
+      .select("id")
+      .single(),
+    `register ${e.first}`,
+  );
+  const req = must(
+    await client
+      .schema("hr")
+      .from("change_requests")
+      .select("id")
+      .eq("employee_id", row.id)
+      .eq("request_type", "new_account")
+      .single(),
+    `new_account request ${e.first}`,
+  );
+  return { id: row.id, accountRequest: req.id };
+}
+
+async function submit(client, employeeId, type, payload = {}, reason = null) {
+  const r = must(
+    await client.schema("hr").rpc("submit_request", {
+      p_employee_id: employeeId,
+      p_type: type,
+      p_payload: payload,
+      p_reason: reason,
+    }),
+    `submit ${type}`,
+  );
+  return r.id;
+}
+
+async function approve(client, requestId, note = null) {
+  must(await client.schema("hr").rpc("decide_request", { p_request_id: requestId, p_approve: true, p_note: note }), "approve");
+}
+
+async function link(employeeId, authUserId) {
+  must(await admin.schema("hr").rpc("link_auth_user", { p_employee_id: employeeId, p_auth_user_id: authUserId }), "link login");
+}
+
+// ---- 1. CEO -----------------------------------------------------------------
+const logins = {
+  ceo: "ceo@demo.local",
+  hr: "hr@demo.local",
+  bm: "valencia.manager@demo.local",
+};
+const ceoUid = await createLogin(logins.ceo);
+must(
+  await admin.schema("hr").rpc("bootstrap_ceo", {
+    p_auth_user_id: ceoUid,
+    p_first_name: "Juan",
+    p_last_name: "Dela Cruz",
+    p_mobile: "09170000001",
+  }),
+  "bootstrap CEO",
+);
+const ceo = await signedIn(logins.ceo);
+console.log("✓ CEO Juan Dela Cruz");
+
+// ---- 2. HR officer (registered + approved by CEO) ----------------------------
+const hrUid = await createLogin(logins.hr);
+const maria = await register(ceo, {
+  first: "Maria", last: "Santos", mobile: "09170000002", email: logins.hr,
+  position: "HR Officer", dept: "HR", hired: day(-400),
+});
+await approve(ceo, maria.accountRequest);
+await approve(ceo, await submit(ceo, maria.id, "role_grant", { role_id: role.hr_officer }));
+await link(maria.id, hrUid);
+const hr = await signedIn(logins.hr);
+console.log("✓ HR Officer Maria Santos");
+
+// ---- 3. Valencia branch manager ----------------------------------------------
+const bmUid = await createLogin(logins.bm);
+const pedro = await register(hr, {
+  first: "Pedro", last: "Reyes", mobile: "09170000003", email: logins.bm,
+  position: "Branch Manager", dept: "VEND", branch: "Valencia", hired: day(-300),
+});
+const pedroRole = await submit(hr, pedro.id, "role_grant", { role_id: role.branch_manager, branch_id: branch.Valencia });
+await approve(ceo, pedro.accountRequest, "Approved");
+await approve(ceo, pedroRole);
+await link(pedro.id, bmUid);
+const bm = await signedIn(logins.bm);
+console.log("✓ Branch Manager Pedro Reyes (Valencia)");
+
+// ---- 4. Approved staff without logins yet ------------------------------------
+const ana = await register(bm, {
+  first: "Ana", last: "Lopez", mobile: "09170000004",
+  position: "Vendor", dept: "VEND", branch: "Valencia", type: "commission_based",
+});
+const anaRole = await submit(bm, ana.id, "role_grant", { role_id: role.vendor, branch_id: branch.Valencia });
+await approve(ceo, ana.accountRequest);
+await approve(ceo, anaRole);
+
+const dan = await register(hr, {
+  first: "Dan", last: "Villanueva", mobile: "09170000005",
+  position: "Delivery Driver", dept: "LOG", branch: "Valencia",
+});
+await approve(ceo, dan.accountRequest);
+await approve(ceo, await submit(hr, dan.id, "role_grant", { role_id: role.delivery_driver, branch_id: branch.Valencia }));
+console.log("✓ Vendor Ana Lopez, Driver Dan Villanueva (approved, no login yet)");
+
+// ---- 5. Things waiting for the CEO --------------------------------------------
+const ben = await register(hr, {
+  first: "Ben", last: "Castillo", mobile: "09170000006",
+  position: "Vendor", dept: "VEND", branch: "Kibawe", type: "commission_based", hired: day(-2),
+});
+await submit(hr, ben.id, "role_grant", { role_id: role.vendor, branch_id: branch.Kibawe }, "New vendor for Kibawe public market");
+
+const carla = await register(hr, {
+  first: "Carla", last: "Mendoza", mobile: "09170000007",
+  position: "Kiosk Attendant", dept: "VEND", branch: "Kalilangan", type: "probationary", hired: day(-1),
+});
+await submit(hr, carla.id, "role_grant", { role_id: role.kiosk_attendant, branch_id: branch.Kalilangan });
+
+const ella = await register(bm, {
+  first: "Ella", last: "Garcia", mobile: "09170000008",
+  position: "Vendor", dept: "VEND", branch: "Valencia", type: "commission_based", hired: day(0),
+});
+await submit(bm, ella.id, "role_grant", { role_id: role.vendor, branch_id: branch.Valencia }, "Replacement for the night route");
+
+await submit(hr, dan.id, "suspension", {}, "Unreported fuel expenses under review");
+console.log("✓ 3 new registrations, 3 role grants and 1 suspension waiting for approval");
+
+// ---- 6. Documents and restricted data -----------------------------------------
+must(
+  await hr.schema("hr").from("employee_documents").insert([
+    { employee_id: ana.id, doc_type: "health_certificate", doc_number: "HC-VAL-2026-0412", issued_on: day(-355), expires_on: day(10) },
+    { employee_id: pedro.id, doc_type: "health_certificate", doc_number: "HC-VAL-2025-1180", issued_on: day(-368), expires_on: day(-3) },
+    { employee_id: dan.id, doc_type: "drivers_license", doc_number: "K03-25-004512", issued_on: day(-1800), expires_on: day(25) },
+  ]),
+  "documents",
+);
+must(
+  await hr.schema("hr").rpc("upsert_employee_sensitive", {
+    p_employee_id: pedro.id,
+    p_data: {
+      birth_date: "1990-04-12", sex: "male", town: "Valencia City", province: "Bukidnon",
+      emergency_contact_name: "Rosa Reyes", emergency_contact_relationship: "Spouse", emergency_contact_mobile: "09171230000",
+      pay_basis: "monthly", pay_rate: 18000,
+    },
+  }),
+  "restricted data",
+);
+console.log("✓ 3 documents (1 expired, 2 expiring) and restricted HR data");
+
+// ---- credentials ---------------------------------------------------------------
+writeFileSync(
+  join(serverDir, ".demo-credentials.txt"),
+  [
+    "Local demo logins (password is the same for all). Do not use outside local dev.",
+    "",
+    `CEO:             ${logins.ceo}`,
+    `HR Officer:      ${logins.hr}`,
+    `Branch Manager:  ${logins.bm}`,
+    `Password:        ${password}`,
+    "",
+  ].join("\n"),
+);
+console.log("\nDone. Logins written to server/.demo-credentials.txt");

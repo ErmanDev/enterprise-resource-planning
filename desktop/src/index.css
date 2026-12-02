@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Brand: warm amber (balut shell) on neutral stone */
+  --color-brand-50: #fffaeb;
+  --color-brand-100: #fdf0c7;
+  --color-brand-200: #fbdf8a;
+  --color-brand-500: #e39a12;
+  --color-brand-600: #c7780b;
+  --color-brand-700: #a4560d;
+  --color-brand-900: #5c2d0b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-stone-100 text-stone-900 antialiased;
+}
+
+/* Tabular figures for every number on dashboards */
+.num {
+  font-variant-numeric: tabular-nums;
+}

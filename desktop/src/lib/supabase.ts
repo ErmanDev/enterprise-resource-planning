@@ -3,12 +3,11 @@ import { createClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-if (!url || !anonKey) {
-  throw new Error("Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY. Copy .env.example to .env.local.");
-}
+/** False when .env.local is missing; the app shows a setup screen instead of crashing. */
+export const isConfigured = Boolean(url && anonKey);
 
 /** Supabase client. Access rules are enforced in the database (RLS). */
-export const supabase = createClient(url, anonKey, {
+export const supabase = createClient(url ?? "http://localhost", anonKey ?? "not-configured", {
   auth: { persistSession: true, autoRefreshToken: true },
 });
 
