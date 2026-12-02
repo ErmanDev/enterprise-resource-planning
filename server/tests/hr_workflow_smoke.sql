@@ -169,6 +169,27 @@ select count(*) as bm_access_log from audit.sensitive_access_log \gset
 \echo Restricted-data views of the branch manager they can see: :bm_access_log
 reset role;
 
+-- 7. Dashboard read models respect each viewer's access
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+select * from hr.v_dashboard_counts;
+select count(*) as ceo_activity from hr.v_recent_activity \gset
+select first_name, status from hr.my_profile();
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+select employees_active as bm_active from hr.v_dashboard_counts \gset
+select count(*) as bm_activity from hr.v_recent_activity \gset
+reset role;
+\echo Dashboard: CEO sees :ceo_activity activity rows; BM sees :bm_active active employees and :bm_activity activity rows (must be 0)
+select (:bm_activity = 0 and :ceo_activity > 0) as dashboard_access_ok \gset
+\if :dashboard_access_ok
+\else
+  \echo FAIL: dashboard activity visibility is wrong
+  select 1/0;
+\endif
+
 -- Summary
 select e.ref_no, e.first_name, e.status, string_agg(r.code || coalesce('@' || b.name, ''), ', ') as roles
 from hr.employees e

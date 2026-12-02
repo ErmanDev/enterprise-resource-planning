@@ -1,0 +1,80 @@
+import type { RequestType } from "./types";
+
+const TZ = "Asia/Manila";
+
+export const requestTypeLabel: Record<RequestType, string> = {
+  new_account: "New account",
+  role_grant: "Grant role",
+  role_revoke: "Remove role",
+  branch_transfer: "Branch transfer",
+  suspension: "Suspension",
+  reactivation: "Reactivation",
+  deactivation: "Deactivation",
+};
+
+export const docTypeLabel: Record<string, string> = {
+  government_id: "Government ID",
+  health_certificate: "Health certificate",
+  drivers_license: "Driver's license",
+  contract: "Contract",
+  nda: "NDA",
+  accountability_form: "Accountability form",
+  training_certificate: "Training certificate",
+  other: "Document",
+};
+
+const tableLabel: Record<string, string> = {
+  employees: "employee",
+  employee_roles: "role assignment",
+  employee_sensitive: "restricted HR record",
+  employee_documents: "document",
+  change_requests: "request",
+  branches: "branch",
+  departments: "department",
+  business_units: "business unit",
+  roles: "role",
+  role_permissions: "role permission",
+};
+
+const actionVerb: Record<string, string> = {
+  INSERT: "created",
+  UPDATE: "updated",
+  DELETE: "removed",
+};
+
+export function describeActivity(action: string, table: string, changed: string[] | null): string {
+  const what = tableLabel[table] ?? table.replace(/_/g, " ");
+  if (action === "UPDATE" && changed?.length) {
+    const fields = changed.slice(0, 3).map((c) => c.replace(/_/g, " ")).join(", ");
+    return `updated ${what} (${fields}${changed.length > 3 ? ", …" : ""})`;
+  }
+  return `${actionVerb[action] ?? action.toLowerCase()} ${what}`;
+}
+
+const rtf = new Intl.RelativeTimeFormat("en-PH", { numeric: "auto" });
+
+export function timeAgo(iso: string): string {
+  const seconds = Math.round((new Date(iso).getTime() - Date.now()) / 1000);
+  const abs = Math.abs(seconds);
+  if (abs < 60) return rtf.format(seconds, "second");
+  if (abs < 3600) return rtf.format(Math.round(seconds / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(seconds / 3600), "hour");
+  return rtf.format(Math.round(seconds / 86400), "day");
+}
+
+export function formatDate(iso: string): string {
+  return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: TZ }).format(new Date(iso));
+}
+
+export function todayLong(): string {
+  return new Intl.DateTimeFormat("en-PH", { dateStyle: "full", timeZone: TZ }).format(new Date());
+}
+
+export function greeting(): string {
+  const hour = Number(new Intl.DateTimeFormat("en-PH", { hour: "numeric", hour12: false, timeZone: TZ }).format(new Date()));
+  if (hour < 12) return "Good morning";
+  if (hour < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+export const formatInt = (n: number) => new Intl.NumberFormat("en-PH").format(n);
