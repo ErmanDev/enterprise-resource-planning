@@ -12,6 +12,10 @@ interface AuthState {
   can: (code: string) => boolean;
   /** Holds the permission company-wide. */
   canGlobally: (code: string) => boolean;
+  /** Holds the permission company-wide or for this branch (null branch = head office). */
+  canFor: (code: string, branchId: string | null) => boolean;
+  /** Branches where the permission applies: "all", or a list of branch ids. */
+  branchesFor: (code: string) => "all" | string[];
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
@@ -71,12 +75,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       permissions,
       can: (code) => codes.has(code),
       canGlobally: (code) => globalCodes.has(code),
+      canFor: (code, branchId) =>
+        globalCodes.has(code) ||
+        (branchId !== null && permissions.some((p) => p.permission_code === code && p.branch_id === branchId)),
+      branchesFor: (code) =>
+        globalCodes.has(code)
+          ? "all"
+          : permissions.filter((p) => p.permission_code === code && p.branch_id).map((p) => p.branch_id as string),
       signIn: async (email, password) => {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         return error ? error.message : null;
       },
       signOut: async () => {
-        await supabase.auth.signOut();
+        // "local" = only this app; the default "global" would also sign the person out on their phone.
+        await supabase.auth.signOut({ scope: "local" });
       },
       reload: () => loadIdentity(session),
     };

@@ -78,3 +78,34 @@ export function greeting(): string {
 }
 
 export const formatInt = (n: number) => new Intl.NumberFormat("en-PH").format(n);
+
+export const formatPeso = (n: number) =>
+  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" }).format(n);
+
+export const statusLabel: Record<string, string> = {
+  pending: "Pending approval",
+  active: "Active",
+  suspended: "Suspended",
+  deactivated: "Deactivated",
+  rejected: "Rejected",
+};
+
+export const employmentTypeLabel: Record<string, string> = {
+  regular: "Regular",
+  probationary: "Probationary",
+  contractual: "Contractual",
+  commission_based: "Commission-based",
+  part_time: "Part-time",
+};
+
+export const requestStatusLabel: Record<string, string> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+
+/** Today's date (Manila) as YYYY-MM-DD for <input type="date">. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+}
