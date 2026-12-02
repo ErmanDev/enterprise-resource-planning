@@ -5,6 +5,9 @@ import { useAuth } from "./lib/auth";
 import { isConfigured } from "./lib/supabase";
 import AccountStatus from "./pages/AccountStatus";
 import Dashboard from "./pages/Dashboard";
+import EmployeeNew from "./pages/EmployeeNew";
+import EmployeeProfile from "./pages/EmployeeProfile";
+import Employees from "./pages/Employees";
 import Login from "./pages/Login";
 import SetupNeeded from "./pages/SetupNeeded";
 
@@ -20,6 +23,9 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
+        <Route path="employees" element={<Employees />} />
+        <Route path="employees/new" element={<EmployeeNew />} />
+        <Route path="employees/:id" element={<EmployeeProfile />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

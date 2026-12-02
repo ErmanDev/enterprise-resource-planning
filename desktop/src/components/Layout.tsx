@@ -16,7 +16,7 @@ export default function Layout() {
 
   const items: NavItem[] = [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true, visible: true },
-    { to: "/employees", label: "Employees", icon: Users, ready: false, visible: can("hr.employee.view") },
+    { to: "/employees", label: "Employees", icon: Users, ready: true, visible: can("hr.employee.view") },
     {
       to: "/approvals",
       label: "Approvals",
@@ -48,7 +48,7 @@ export default function Layout() {
                 <NavLink
                   key={item.to}
                   to={item.to}
-                  end
+                  end={item.to === "/"}
                   className={({ isActive }) =>
                     `flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
                       isActive ? "bg-brand-50 font-medium text-brand-700" : "text-stone-700 hover:bg-stone-100"
