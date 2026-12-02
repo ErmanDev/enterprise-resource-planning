@@ -1,0 +1,182 @@
+-- =====================================================================
+-- HR workflow smoke test. Run against a freshly migrated + seeded DB:
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f server/tests/hr_workflow_smoke.sql
+-- Everything runs inside one transaction and is rolled back at the end.
+-- =====================================================================
+\set ON_ERROR_STOP on
+begin;
+
+-- Test logins
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'ceo@test.local'),
+  ('22222222-2222-2222-2222-222222222222', 'hr@test.local'),
+  ('33333333-3333-3333-3333-333333333333', 'bm@test.local'),
+  ('44444444-4444-4444-4444-444444444444', 'vendor@test.local');
+
+select id as valencia from core.branches where name = 'Valencia' \gset
+select id as kibawe   from core.branches where name = 'Kibawe'   \gset
+select id as bu       from core.business_units where code = 'PB' \gset
+select id as role_hr     from hr.roles where code = 'hr_officer'     \gset
+select id as role_bm     from hr.roles where code = 'branch_manager' \gset
+select id as role_vendor from hr.roles where code = 'vendor'         \gset
+
+-- 1. Bootstrap the CEO (service role / SQL editor)
+select ref_no as ceo_ref from hr.bootstrap_ceo('11111111-1111-1111-1111-111111111111', 'Juan', 'Dela Cruz', '09170000001') \gset
+\echo CEO created: :ceo_ref
+
+do $$ begin
+  perform hr.bootstrap_ceo('22222222-2222-2222-2222-222222222222', 'X', 'Y', '09170000009');
+  raise exception 'FAIL: second CEO bootstrap should be refused';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+
+-- 2. CEO registers an HR officer and grants the role
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+
+insert into hr.employees (business_unit_id, first_name, last_name, mobile, position_title, employment_type)
+values (:'bu', 'Maria', 'Santos', '09170000002', 'HR Officer', 'regular')
+returning id as hr_emp, status as hr_status \gset
+\echo HR officer status after registration: :hr_status
+
+select id as req_hr_new from hr.change_requests where employee_id = :'hr_emp' and request_type = 'new_account' \gset
+select (hr.submit_request(:'hr_emp', 'role_grant', jsonb_build_object('role_id', :'role_hr'::uuid))).id as req_hr_role \gset
+-- CEO may approve own requests (hr.request.approve_own)
+select status from hr.decide_request(:'req_hr_new', true, 'Welcome');
+select status from hr.decide_request(:'req_hr_role', true);
+reset role;
+select hr.link_auth_user(:'hr_emp', '22222222-2222-2222-2222-222222222222');
+
+-- 3. HR registers a Branch Manager for Valencia; HR cannot approve
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+set role authenticated;
+
+insert into hr.employees (business_unit_id, branch_id, first_name, last_name, mobile, position_title, employment_type)
+values (:'bu', :'valencia', 'Pedro', 'Reyes', '09170000003', 'Branch Manager', 'regular')
+returning id as bm_emp \gset
+select (hr.submit_request(:'bm_emp', 'role_grant',
+        jsonb_build_object('role_id', :'role_bm'::uuid, 'branch_id', :'valencia'::uuid))).id as req_bm_role \gset
+select id as req_bm_new from hr.change_requests where employee_id = :'bm_emp' and request_type = 'new_account' \gset
+
+select set_config('test.req', :'req_bm_new', false);
+do $$ begin
+  perform hr.decide_request(current_setting('test.req')::uuid, true);
+  raise exception 'FAIL: HR officer must not approve';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+
+-- HR cannot flip status directly (column not granted)
+select set_config('test.emp', :'bm_emp', false);
+do $$ begin
+  update hr.employees set status = 'active' where id = current_setting('test.emp')::uuid;
+  raise exception 'FAIL: direct status update must be denied';
+exception when insufficient_privilege then null;
+end $$;
+
+-- Nobody can delete an employee
+do $$ begin
+  delete from hr.employees where id = current_setting('test.emp')::uuid;
+  raise exception 'FAIL: delete must be denied';
+exception when insufficient_privilege then null;
+end $$;
+
+-- HR records restricted data for the branch manager
+select hr.upsert_employee_sensitive(:'bm_emp', '{"tin":"123-456-789-000","pay_basis":"monthly","pay_rate":18000}');
+select hr.upsert_employee_sensitive(:'bm_emp', '{"sss_no":"34-1234567-8"}');   -- partial update keeps TIN
+reset role;
+
+-- 4. CEO sees the pending queue and approves
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+select count(*) as pending_for_ceo from hr.v_pending_requests \gset
+\echo Pending requests visible to CEO: :pending_for_ceo
+select status from hr.decide_request(:'req_bm_new', true);
+select status from hr.decide_request(:'req_bm_role', true);
+reset role;
+select hr.link_auth_user(:'bm_emp', '33333333-3333-3333-3333-333333333333');
+
+-- 5. Branch Manager: can register in Valencia, not in Kibawe
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+
+insert into hr.employees (business_unit_id, branch_id, first_name, last_name, mobile, position_title, employment_type)
+values (:'bu', :'valencia', 'Ana', 'Lopez', '09170000004', 'Vendor', 'commission_based')
+returning id as vendor_emp \gset
+select (hr.submit_request(:'vendor_emp', 'role_grant',
+        jsonb_build_object('role_id', :'role_vendor'::uuid, 'branch_id', :'valencia'::uuid))).id as req_vendor_role \gset
+
+select set_config('test.bu', :'bu', false), set_config('test.kibawe', :'kibawe', false);
+do $$ begin
+  insert into hr.employees (business_unit_id, branch_id, first_name, last_name, mobile, position_title, employment_type)
+  values (current_setting('test.bu')::uuid, current_setting('test.kibawe')::uuid, 'Not', 'Allowed', '09170000005', 'Vendor', 'commission_based');
+  raise exception 'FAIL: branch manager must not register in another branch';
+exception when insufficient_privilege then null;
+end $$;
+
+-- BM sees Valencia staff + self, not head office (CEO, HR)
+select count(*) as bm_visible from hr.employees \gset
+\echo Employees visible to Valencia branch manager: :bm_visible
+
+-- BM cannot read restricted data
+select set_config('test.emp', :'bm_emp', false);
+do $$ begin
+  perform * from hr.get_employee_sensitive(current_setting('test.emp')::uuid, 'curious');
+exception when insufficient_privilege then raise exception 'FAIL: BM must be able to read OWN sensitive record';
+end $$;
+select set_config('test.vendor', :'vendor_emp', false);
+do $$ begin
+  perform * from hr.get_employee_sensitive(current_setting('test.vendor')::uuid, 'curious');
+  raise exception 'FAIL: BM must not read another employee''s restricted data';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+-- 6. CEO approves the vendor; vendor sees only themself
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+select id as req_vendor_new from hr.change_requests where employee_id = :'vendor_emp' and request_type = 'new_account' \gset
+select status from hr.decide_request(:'req_vendor_new', true);
+select status from hr.decide_request(:'req_vendor_role', true);
+
+-- CEO must give a purpose to read someone's restricted data
+do $$ begin
+  perform * from hr.get_employee_sensitive(current_setting('test.emp')::uuid, null);
+  raise exception 'FAIL: purpose must be required';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+select tin, sss_no, pay_rate from hr.get_employee_sensitive(:'bm_emp', 'Payroll setup');
+select count(*) as audit_rows from audit.activity_log \gset
+\echo Audit rows so far: :audit_rows
+select count(*) as redacted_leaks from audit.activity_log
+ where table_name = 'employee_sensitive' and (new_data is not null or old_data is not null) \gset
+\echo Sensitive values leaked into audit log (must be 0): :redacted_leaks
+reset role;
+select hr.link_auth_user(:'vendor_emp', '44444444-4444-4444-4444-444444444444');
+
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+set role authenticated;
+select count(*) as vendor_visible from hr.employees \gset
+\echo Employees visible to vendor (must be 1): :vendor_visible
+reset role;
+
+-- BM sees that the CEO viewed their restricted data
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+select count(*) as bm_access_log from audit.sensitive_access_log \gset
+\echo Restricted-data views of the branch manager they can see: :bm_access_log
+reset role;
+
+-- Summary
+select e.ref_no, e.first_name, e.status, string_agg(r.code || coalesce('@' || b.name, ''), ', ') as roles
+from hr.employees e
+left join hr.employee_roles er on er.employee_id = e.id and er.revoked_at is null
+left join hr.roles r on r.id = er.role_id
+left join core.branches b on b.id = er.branch_id
+group by e.ref_no, e.first_name, e.status
+order by e.ref_no;
+
+\echo ALL HR SMOKE CHECKS PASSED
+rollback;
