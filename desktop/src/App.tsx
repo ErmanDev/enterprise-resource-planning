@@ -13,6 +13,7 @@ import EmployeeNew from "./pages/EmployeeNew";
 import EmployeeProfile from "./pages/EmployeeProfile";
 import Employees from "./pages/Employees";
 import Login from "./pages/Login";
+import MyAccount from "./pages/MyAccount";
 import Setup from "./pages/Setup";
 import SetupNeeded from "./pages/SetupNeeded";
 
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="decisions" element={<Decisions />} />
         <Route path="decisions/:id" element={<DecisionDetail />} />
         <Route path="password" element={<ChangePassword />} />
+        <Route path="account" element={<MyAccount />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
