@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, KeyRound, Search, UserPlus, Users } from "lu
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import StatusBadge from "../components/employees/StatusBadge";
-import { Select } from "../components/form";
+import { Input, Select } from "../components/form";
 import { Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { PAGE_SIZE, useEmployees, useOptions } from "../lib/employees";
@@ -68,12 +68,12 @@ export default function Employees() {
       <div className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-3 shadow-sm">
         <label className="relative min-w-64 flex-1">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-500" />
-          <input
+          <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Search name, EMP number, mobile or position"
             aria-label="Search employees"
-            className="w-full rounded-lg border border-stone-300 py-2 pr-3 pl-9 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+            className="pl-9!"
           />
         </label>
         <Select

@@ -19,8 +19,8 @@ export default function TaskQuickActions({ task, compact }: { task: TaskRow; com
         </Button>
       )}
       <Button
-        variant="primary"
-        className={`${cls} bg-emerald-700 hover:bg-emerald-800`}
+        variant="success"
+        className={cls}
         busy={busy}
         onClick={() => update.mutate({ taskId: task.id, status: "done" })}
       >

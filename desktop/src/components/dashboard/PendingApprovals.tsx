@@ -6,7 +6,8 @@ import { useDecideRequest, useLookups, usePendingRequests } from "../../lib/quer
 import { describeRequest } from "../../lib/requests";
 import { Link } from "react-router";
 import type { PendingRequest } from "../../lib/types";
-import { Badge, Card, ErrorNote, QueryState, Spinner } from "../ui";
+import { Badge, Card, ErrorNote, QueryState } from "../ui";
+import { Button, Input } from "../form";
 
 export default function PendingApprovals() {
   const { canGlobally, profile } = useAuth();
@@ -94,22 +95,14 @@ function RequestRow({
 
         {canDecide && !rejecting && (
           <div className="flex shrink-0 gap-1.5">
-            <button
-              disabled={decide.isPending}
-              onClick={() => decide.mutate({ id: r.id, approve: true })}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
-            >
-              {decide.isPending ? <Spinner className="size-3 text-white" /> : <Check className="size-3.5" />}
+            <Button variant="success" className="px-2.5 py-1.5 text-xs" busy={decide.isPending} onClick={() => decide.mutate({ id: r.id, approve: true })}>
+              {!decide.isPending && <Check className="size-3.5" />}
               Approve
-            </button>
-            <button
-              disabled={decide.isPending}
-              onClick={() => setRejecting(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-60"
-            >
+            </Button>
+            <Button className="px-2.5 py-1.5 text-xs" disabled={decide.isPending} onClick={() => setRejecting(true)}>
               <X className="size-3.5" />
               Reject
-            </button>
+            </Button>
           </div>
         )}
       </div>
@@ -122,29 +115,21 @@ function RequestRow({
             decide.mutate({ id: r.id, approve: false, note: reason }, { onSuccess: () => setRejecting(false) });
           }}
         >
-          <input
+          <Input
             autoFocus
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             aria-label="Reason for rejecting"
             placeholder="Reason for rejecting (shown to the requester)"
-            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
+            className="min-w-0 flex-1 py-1.5"
           />
-          <button
-            type="submit"
-            disabled={decide.isPending}
-            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-60"
-          >
+          <Button type="submit" variant="danger" className="py-1.5 text-xs" busy={decide.isPending}>
             Reject
-          </button>
-          <button
-            type="button"
-            onClick={() => setRejecting(false)}
-            className="rounded-lg px-2 py-1.5 text-xs text-stone-600 hover:bg-stone-100"
-          >
+          </Button>
+          <Button type="button" variant="ghost" className="px-2 py-1.5 text-xs" onClick={() => setRejecting(false)}>
             Cancel
-          </button>
+          </Button>
         </form>
       )}
 
