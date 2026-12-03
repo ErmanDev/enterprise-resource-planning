@@ -80,7 +80,7 @@ export default function Employees() {
           aria-label="Branch"
           value={branch}
           onChange={(e) => update({ branch: e.target.value, page: "" })}
-          className="w-auto"
+          className="w-auto!"
         >
           <option value="">All branches</option>
           <option value="head-office">Head office</option>
@@ -94,7 +94,7 @@ export default function Employees() {
           aria-label="Status"
           value={status}
           onChange={(e) => update({ status: e.target.value, page: "" })}
-          className="w-auto"
+          className="w-auto!"
         >
           <option value="">Any status</option>
           {Object.entries(statusLabel).map(([k, v]) => (

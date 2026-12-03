@@ -3,6 +3,8 @@ import { useState } from "react";
 import { useAuth } from "../../lib/auth";
 import { requestTypeLabel, timeAgo } from "../../lib/format";
 import { useDecideRequest, useLookups, usePendingRequests } from "../../lib/queries";
+import { describeRequest } from "../../lib/requests";
+import { Link } from "react-router";
 import type { PendingRequest } from "../../lib/types";
 import { Badge, Card, ErrorNote, QueryState, Spinner } from "../ui";
 
@@ -12,24 +14,7 @@ export default function PendingApprovals() {
   const lookups = useLookups();
   const canDecide = canGlobally("hr.request.approve");
 
-  const describe = (r: PendingRequest): string | null => {
-    const roles = lookups.data?.roles;
-    const branches = lookups.data?.branches;
-    const branchName = (id: string | null | undefined) => (id ? branches?.get(id) ?? "branch" : null);
-    switch (r.request_type) {
-      case "role_grant": {
-        const role = roles?.get(r.payload.role_id ?? "") ?? "role";
-        const where = branchName(r.payload.branch_id);
-        return `Role: ${role} ${where ? `at ${where}` : "for all branches"}`;
-      }
-      case "branch_transfer":
-        return `${r.branch_name ?? "Head office"} → ${branchName(r.payload.branch_id)}`;
-      case "deactivation":
-        return r.payload.reason ?? null;
-      default:
-        return null;
-    }
-  };
+  const describe = (r: PendingRequest) => describeRequest(r, lookups.data ?? {});
 
   /** Mirrors the database rules so the buttons only appear when the action is allowed. */
   const blockedReason = (r: PendingRequest): string | null => {
@@ -42,7 +27,14 @@ export default function PendingApprovals() {
     <Card
       title="Pending approvals"
       icon={<ClipboardCheck className="size-4" />}
-      action={q.data && q.data.length > 0 ? <Badge tone="amber">{q.data.length}</Badge> : undefined}
+      action={
+        <span className="flex items-center gap-2">
+          {q.data && q.data.length > 0 && <Badge tone="amber">{q.data.length}</Badge>}
+          <Link to="/approvals" className="text-xs font-medium text-brand-700 hover:underline">
+            View all →
+          </Link>
+        </span>
+      }
       className="xl:col-span-2"
     >
       <QueryState query={q} isEmpty={(d) => d.length === 0} empty="Nothing waiting for approval.">

@@ -101,6 +101,10 @@ export const useDecideRequest = () => {
           p_note: args.note?.trim() || null,
         }),
       ),
-    onSettled: () => qc.invalidateQueries({ queryKey: ["dashboard"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["approvals"] });
+      void qc.invalidateQueries({ queryKey: ["employees"] });
+    },
   });
 };

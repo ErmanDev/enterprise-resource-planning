@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import { useAuth } from "./lib/auth";
 import { isConfigured } from "./lib/supabase";
 import AccountStatus from "./pages/AccountStatus";
+import Approvals from "./pages/Approvals";
 import Dashboard from "./pages/Dashboard";
 import EmployeeNew from "./pages/EmployeeNew";
 import EmployeeProfile from "./pages/EmployeeProfile";
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="employees" element={<Employees />} />
         <Route path="employees/new" element={<EmployeeNew />} />
         <Route path="employees/:id" element={<EmployeeProfile />} />
+        <Route path="approvals" element={<Approvals />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
