@@ -86,12 +86,11 @@ export default function Tasks() {
         </section>
       )}
 
-      <nav className="flex gap-1 border-b border-stone-200" role="tablist">
+      <nav className="flex gap-1 border-b border-stone-200">
         {visible.map((s) => (
           <button
             key={s.key}
-            role="tab"
-            aria-selected={scope === s.key}
+            aria-current={scope === s.key || undefined}
             onClick={() => update({ scope: s.key === "mine" ? "" : s.key, page: "" })}
             className={`-mb-px border-b-2 px-3 py-2.5 text-sm ${
               scope === s.key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-stone-600 hover:text-stone-900"
@@ -141,11 +140,16 @@ export default function Tasks() {
       ) : (
         <ul className={`divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white shadow-sm ${q.isFetching ? "opacity-60" : ""}`}>
           {q.data.rows.map((t) => (
-            <li key={t.id}>
-              <Link to={`/tasks/${t.id}`} className="flex flex-wrap items-start gap-3 px-4 py-3 hover:bg-brand-50/40">
+            <li key={t.id} className="relative flex flex-wrap items-start gap-3 px-4 py-3 hover:bg-brand-50/40">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={`font-medium ${t.status === "done" || t.status === "cancelled" ? "text-stone-500" : ""}`}>{t.title}</span>
+                    {/* after:inset-0 stretches the link over the row; the Start/Done buttons sit above it */}
+                    <Link
+                      to={`/tasks/${t.id}`}
+                      className={`font-medium after:absolute after:inset-0 ${t.status === "done" || t.status === "cancelled" ? "text-stone-500" : ""}`}
+                    >
+                      {t.title}
+                    </Link>
                     <Badge tone={taskStatusTone[t.status]}>{taskStatusLabel[t.status]}</Badge>
                     {(t.priority === "high" || t.priority === "urgent") && <Badge tone={priorityTone[t.priority]}>{priorityLabel[t.priority]}</Badge>}
                     {t.overdue && <Badge tone="red">Overdue</Badge>}
@@ -164,7 +168,6 @@ export default function Tasks() {
                   </p>
                 </div>
                 <TaskQuickActions task={t} />
-              </Link>
             </li>
           ))}
         </ul>

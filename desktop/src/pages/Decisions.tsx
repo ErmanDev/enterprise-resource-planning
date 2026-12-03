@@ -86,12 +86,11 @@ export default function Decisions() {
         </section>
       )}
 
-      <nav className="flex gap-1 border-b border-stone-200" role="tablist">
+      <nav className="flex gap-1 border-b border-stone-200">
         {SHOW.map((s) => (
           <button
             key={s.key}
-            role="tab"
-            aria-selected={show === s.key}
+            aria-current={show === s.key || undefined}
             onClick={() => update({ show: s.key === "active" ? "" : s.key, page: "" })}
             className={`-mb-px border-b-2 px-3 py-2.5 text-sm ${
               show === s.key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-stone-600 hover:text-stone-900"

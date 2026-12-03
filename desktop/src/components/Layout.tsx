@@ -1,6 +1,6 @@
 import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, ScrollText, Users } from "lucide-react";
-import type { ComponentType } from "react";
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useRef, type ComponentType } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
 
@@ -15,6 +15,16 @@ interface NavItem {
 
 export default function Layout() {
   const { profile, signOut, can } = useAuth();
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+
+  // Move focus to the new page's heading so screen readers announce the page change.
+  useEffect(() => {
+    const h1 = main.current?.querySelector("h1");
+    if (!h1) return;
+    h1.tabIndex = -1;
+    h1.focus({ preventScroll: true });
+  }, [pathname]);
   const isApprover = can("hr.request.approve");
   const pending = usePendingCount(isApprover);
 
@@ -133,7 +143,7 @@ export default function Layout() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-y-auto">
+      <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
         <Outlet />
       </main>
     </div>
