@@ -15,6 +15,8 @@ import Employees from "./pages/Employees";
 import Login from "./pages/Login";
 import MyAccount from "./pages/MyAccount";
 import Setup from "./pages/Setup";
+import TaskDetail from "./pages/TaskDetail";
+import Tasks from "./pages/Tasks";
 import SetupNeeded from "./pages/SetupNeeded";
 
 export default function App() {
@@ -39,6 +41,8 @@ export default function App() {
         <Route path="decisions/:id" element={<DecisionDetail />} />
         <Route path="password" element={<ChangePassword />} />
         <Route path="account" element={<MyAccount />} />
+        <Route path="tasks" element={<Tasks />} />
+        <Route path="tasks/:id" element={<TaskDetail />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

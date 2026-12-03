@@ -255,6 +255,49 @@ select (:'vendor_sees' = 'Company rule' and :'bm_sees' = 'Company rule, Valencia
   select 1/0;
 \endif
 
+-- 6e. Tasks: branch-scoped assignment, assignee progress, only managers cancel
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+insert into hr.tasks (title, assigned_to, due_on, priority)
+values ('Return the damaged ice box', :'vendor_emp', current_date + 2, 'high')
+returning id as task1 \gset
+reset role;
+-- a Kibawe employee for the out-of-branch check
+insert into hr.employees (business_unit_id, branch_id, first_name, last_name, mobile, position_title, employment_type, status)
+values (:'bu', :'kibawe', 'Kiko', 'Kibawe', '09170000007', 'Vendor', 'commission_based', 'active')
+returning id as kibawe_emp \gset
+select set_config('test.kib', :'kibawe_emp', false);
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+do $$ begin
+  insert into hr.tasks (title, assigned_to) values ('Out of my branch', current_setting('test.kib')::uuid);
+  raise exception 'FAIL: branch manager must not assign tasks in another branch';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+
+select set_config('test.task', :'task1', false);
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+set role authenticated;
+select count(*) as vendor_tasks from hr.tasks \gset
+select status_to from hr.update_task(:'task1', 'On my way to the branch', 'in_progress');
+do $$ begin
+  perform hr.update_task(current_setting('test.task')::uuid, 'nope', 'cancelled');
+  raise exception 'FAIL: assignee must not cancel';
+exception when insufficient_privilege then null;
+end $$;
+select status_to from hr.update_task(:'task1', 'Returned', 'done');
+reset role;
+select (status = 'done' and completed_at is not null and assigned_by is not null and branch_id = :'valencia') as task_ok
+  from hr.tasks where id = :'task1' \gset
+\echo Tasks: vendor sees :vendor_tasks task(s); done and scoped: :task_ok
+select (:vendor_tasks = 1 and :'task_ok') as tasks_ok \gset
+\if :tasks_ok
+\else
+  \echo FAIL: task rules are wrong
+  select 1/0;
+\endif
+
 -- 7. Dashboard read models respect each viewer's access
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 set role authenticated;

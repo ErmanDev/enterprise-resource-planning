@@ -3,6 +3,7 @@ import { RefreshCw } from "lucide-react";
 import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
 import ExpiringDocuments from "../components/dashboard/ExpiringDocuments";
 import OpenDecisions from "../components/dashboard/OpenDecisions";
+import { MyTasksCard, OverdueTeamTasksCard } from "../components/dashboard/TaskCards";
 import Headcount from "../components/dashboard/Headcount";
 import PendingApprovals from "../components/dashboard/PendingApprovals";
 import RecentActivity from "../components/dashboard/RecentActivity";
@@ -26,6 +27,8 @@ export default function Dashboard() {
     activity: can("audit.view"),
     noLogin: can("hr.login.manage"),
     decisions: can("decision.view") || can("decision.record"),
+    myTasks: true,
+    teamTasks: can("task.assign"),
   };
   const anything = Object.values(show).some(Boolean);
 
@@ -51,6 +54,8 @@ export default function Dashboard() {
 
       <div className="grid gap-5 xl:grid-cols-3">
         {show.approvals && <PendingApprovals />}
+        {show.myTasks && <MyTasksCard />}
+        {show.teamTasks && <OverdueTeamTasksCard />}
         {show.decisions && <OpenDecisions />}
         {show.headcount && <Headcount />}
         {show.expiring && <ExpiringDocuments />}
