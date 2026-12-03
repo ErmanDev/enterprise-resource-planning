@@ -93,16 +93,24 @@ export default function Layout() {
         </nav>
 
         <div className="border-t border-stone-100 p-3">
-          <div className="flex items-center gap-2">
-            <div className="flex size-8 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
-              {initials}
-            </div>
-            <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-sm font-medium">
-                {profile?.first_name} {profile?.last_name}
+          <div className="flex items-center gap-1">
+            <NavLink
+              to="/account"
+              title="My account"
+              className={({ isActive }) =>
+                `flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 ${isActive ? "bg-brand-50" : "hover:bg-stone-100"}`
+              }
+            >
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
+                {initials}
               </div>
-              <div className="truncate text-xs text-stone-500">{profile?.position_title}</div>
-            </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="truncate text-sm font-medium">
+                  {profile?.first_name} {profile?.last_name}
+                </div>
+                <div className="truncate text-xs text-stone-500">My account</div>
+              </div>
+            </NavLink>
             <NavLink
               to="/password"
               title="Change password"
