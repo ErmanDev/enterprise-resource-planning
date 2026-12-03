@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toLoginEmail } from "./logins";
 import { hr, isConfigured, supabase } from "./supabase";
 import type { MyPermission, MyProfile } from "./types";
@@ -34,6 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<MyProfile | null>(null);
   const [permissions, setPermissions] = useState<MyPermission[]>([]);
+  const queryClient = useQueryClient();
+  const lastUserId = useRef<string | null>(null);
 
   const loadIdentity = useCallback(async (s: Session | null) => {
     if (!s) {
@@ -54,11 +57,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
+      lastUserId.current = data.session?.user.id ?? null;
       setSession(data.session);
       await loadIdentity(data.session);
       if (active) setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      // A different person (or nobody) is now signed in: drop everything the
+      // previous person loaded, so a shared office PC never shows one user's
+      // data to the next, even for a moment.
+      const userId = s?.user.id ?? null;
+      if (userId !== lastUserId.current) {
+        queryClient.clear();
+        lastUserId.current = userId;
+      }
       setSession(s);
       // Token refreshes keep the same identity; only reload on sign-in/out.
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
@@ -69,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadIdentity]);
+  }, [loadIdentity, queryClient]);
 
   const value = useMemo<AuthState>(() => {
     const codes = new Set(permissions.map((p) => p.permission_code));

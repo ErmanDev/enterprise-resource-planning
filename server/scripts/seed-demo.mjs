@@ -280,6 +280,36 @@ must(
 );
 console.log("✓ 4 decisions (1 overdue, 1 company-wide) with a progress note");
 
+// ---- 8. Tasks (assigned through the app's permissions) --------------------------------
+// Every row names every column (multi-row insert: a missing key becomes NULL).
+const ceoTasks = must(
+  await ceo
+    .schema("hr")
+    .from("tasks")
+    .insert([
+      { title: "Follow up Pedro's expired health certificate", details: "Remind him and file the new certificate.",
+        assigned_to: maria.id, priority: "high", due_on: day(-1), decision_id: null },
+      { title: "Find a stall for the Maramag kiosk", details: "Visit the market office; get the monthly rent in writing.",
+        assigned_to: pedro.id, priority: "normal", due_on: day(14), decision_id: maramag.id },
+      { title: "Prepare the December payroll list", details: null,
+        assigned_to: maria.id, priority: "normal", due_on: day(-3), decision_id: null },
+    ])
+    .select("id, title"),
+  "CEO tasks",
+);
+must(
+  await bm.schema("hr").from("tasks").insert({
+    title: "Return the 2 damaged ice boxes", details: "Bring them to the Valencia branch for replacement.",
+    assigned_to: ana.id, priority: "high", due_on: day(2),
+  }),
+  "branch manager task",
+);
+const stallTask = ceoTasks.find((t) => t.title.includes("stall"));
+const payrollTask = ceoTasks.find((t) => t.title.includes("payroll"));
+must(await bm.schema("hr").rpc("update_task", { p_task_id: stallTask.id, p_note: "Market office visit set for Friday.", p_status: "in_progress" }), "task update");
+must(await hr.schema("hr").rpc("update_task", { p_task_id: payrollTask.id, p_note: "Sent to Finance.", p_status: "done" }), "task done");
+console.log("✓ 4 tasks (1 overdue, 1 in progress, 1 done)");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, ".demo-credentials.txt"),
