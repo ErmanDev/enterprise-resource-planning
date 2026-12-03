@@ -34,6 +34,8 @@ const tableLabel: Record<string, string> = {
   business_units: "business unit",
   roles: "role",
   role_permissions: "role permission",
+  decisions: "decision",
+  decision_notes: "decision update",
 };
 
 const actionVerb: Record<string, string> = {

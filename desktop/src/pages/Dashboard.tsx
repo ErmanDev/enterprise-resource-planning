@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
 import ExpiringDocuments from "../components/dashboard/ExpiringDocuments";
+import OpenDecisions from "../components/dashboard/OpenDecisions";
 import Headcount from "../components/dashboard/Headcount";
 import PendingApprovals from "../components/dashboard/PendingApprovals";
 import RecentActivity from "../components/dashboard/RecentActivity";
@@ -24,6 +25,7 @@ export default function Dashboard() {
     expiring: can("hr.document.view"),
     activity: can("audit.view"),
     noLogin: can("hr.login.manage"),
+    decisions: can("decision.view") || can("decision.record"),
   };
   const anything = Object.values(show).some(Boolean);
 
@@ -49,6 +51,7 @@ export default function Dashboard() {
 
       <div className="grid gap-5 xl:grid-cols-3">
         {show.approvals && <PendingApprovals />}
+        {show.decisions && <OpenDecisions />}
         {show.headcount && <Headcount />}
         {show.expiring && <ExpiringDocuments />}
         {show.activity && <RecentActivity />}
