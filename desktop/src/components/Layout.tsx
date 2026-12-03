@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, LayoutDashboard, LogOut, Users } from "lucide-react";
+import { Building2, ClipboardCheck, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { ComponentType } from "react";
 import { NavLink, Outlet } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -102,6 +102,14 @@ export default function Layout() {
               </div>
               <div className="truncate text-xs text-stone-500">{profile?.position_title}</div>
             </div>
+            <NavLink
+              to="/password"
+              title="Change password"
+              aria-label="Change password"
+              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+            >
+              <KeyRound className="size-4" />
+            </NavLink>
             <button
               onClick={() => void signOut()}
               title="Sign out"

@@ -1,20 +1,30 @@
 # IBMS Server
 
-Supabase project: Postgres schema, access rules (RLS), seed data.
-Later: scheduled jobs on the VPS (nightly snapshots, summaries, backups).
+Supabase project: Postgres schema, access rules (RLS), seed data, and one Edge Function.
+There is no separate server to run: scheduled jobs and privileged actions run inside Supabase.
 
 ## Layout
 
 ```
 supabase/
-  config.jsonc                 exposes the core and hr schemas to the API
+  config.jsonc                    exposes the core and hr schemas to the API; 8-char minimum passwords
   migrations/
-    ..._core_hr_foundation.sql business units, branches, departments, employees,
-                               roles, approval workflow, restricted HR data, audit
-    ..._hr_reference_data.sql  18 roles and their default permissions
-  seed.sql                     local dev data: PB business unit, 3 branches, departments
+    ..._core_hr_foundation.sql    business units, branches, departments, employees, roles,
+                                  approval workflow, restricted HR data, audit
+    ..._hr_reference_data.sql     18 roles and their default permissions
+    ..._dashboard_views.sql       dashboard read models
+    ..._employee_directory.sql    employee list / profile read models
+    ..._request_queue.sql         approvals queue; rejecting an account closes its other requests
+    ..._setup_screens.sql         branch / department / role overviews; CEO role lock
+    ..._login_management.sql      hr.login.manage permission, login_target(), login audit
+  functions/
+    staff-login/                  creates staff logins and resets passwords (service role)
+  seed.sql                        local dev data: PB business unit, 3 branches, departments
+scripts/
+  seed-demo.mjs                   demo staff + requests through the real workflow (local only)
 tests/
-  hr_workflow_smoke.sql        end-to-end HR/approval checks (rolled back)
+  hr_workflow_smoke.sql           HR / approval / role-lock checks (rolled back)
+  staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
 ## Key concepts
@@ -27,30 +37,61 @@ tests/
 | Restricted HR data: no direct table access, **every read logged** | `hr.get_employee_sensitive()`, `audit.sensitive_access_log` |
 | Every change recorded (sensitive values redacted) | `audit.activity_log` |
 | Readable IDs: EMP-0001, BR-0001, REQ-0001, DOC-0001 | `core.next_ref()` |
+| The CEO role can't be stripped or switched off from the app | `hr.protect_ceo_role()` |
+| Staff log in with their **EMP number**; HR hands over a one-time password | `functions/staff-login`, `hr.login_target()` |
+
+## Staff logins
+
+There is no email domain, so no email is ever sent. HR clicks **Create login** (or **Reset password**)
+in the desktop app; the `staff-login` function:
+
+1. checks, **as the signed-in user**, that they hold `hr.login.manage` for that employee's branch
+   (`hr.login_target()`), and that the employee is active and not themselves;
+2. with the service role, creates the Auth user `<emp-number>@staff.ibms.local` (or resets its
+   password) with a random temporary password such as `K7QM-2XPA-9RTD`, flagged `must_change_password`;
+3. links it to the employee and writes an audit entry.
+
+The temporary password is shown to HR once, to hand over in person. The app makes the employee
+choose their own password at first sign-in.
 
 ## Local development
 
 Requires Docker Desktop running.
 
 ```powershell
-npx supabase start          # local Postgres + Auth + API
+npx supabase start          # local Postgres + Auth + API + Edge Functions
 npx supabase db reset       # re-applies migrations + seed.sql
+pnpm seed:demo              # demo logins -> .demo-credentials.txt (git-ignored)
 ```
 
-Create the first CEO (SQL editor, after creating the CEO's login in Auth):
+Create the first CEO in production (SQL editor, after creating the CEO's login in Auth):
 
 ```sql
 select hr.bootstrap_ceo('<auth user id>', 'First', 'Last', '09XXXXXXXXX');
 ```
 
-Run the smoke test:
+Tests:
 
 ```powershell
-psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/hr_workflow_smoke.sql
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/hr_workflow_smoke.sql   # fresh DB
+node tests/staff_login_test.mjs                                                                 # after seed:demo
 ```
+
+## Deploying to the cloud project
+
+```powershell
+npx supabase link --project-ref <project-ref>
+npx supabase db push                          # migrations
+npx supabase functions deploy staff-login     # Edge Function
+```
+
+In the dashboard, also set **Auth → Password minimum length** to 8 (the local `config.jsonc` value
+does not travel with `db push`).
 
 ## Rules for new migrations
 
 - Index every foreign key and every column used to filter, join or sort.
 - New tables in `core`/`hr`/`audit` need explicit grants (column-level for workflow-controlled columns) and RLS policies.
 - Never grant DELETE on transactional tables; use reversals or `is_active`.
+- A trigger that checks **who is calling** must be `SECURITY INVOKER`: under `SECURITY DEFINER`,
+  `current_user` is the owner and the check lets everyone through.

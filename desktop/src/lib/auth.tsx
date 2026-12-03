@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { toLoginEmail } from "./logins";
 import { hr, isConfigured, supabase } from "./supabase";
 import type { MyPermission, MyProfile } from "./types";
 
@@ -16,9 +17,14 @@ interface AuthState {
   canFor: (code: string, branchId: string | null) => boolean;
   /** Branches where the permission applies: "all", or a list of branch ids. */
   branchesFor: (code: string) => "all" | string[];
-  signIn: (email: string, password: string) => Promise<string | null>;
+  /** Sign in with an EMP number (e.g. EMP-0004) or an email address. */
+  signIn: (loginId: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
+  /** True after HR created or reset the login: the person must choose their own password. */
+  mustChangePassword: boolean;
+  /** Sets a new password for the signed-in person and clears the "must change" flag. */
+  changePassword: (newPassword: string) => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -82,8 +88,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         globalCodes.has(code)
           ? "all"
           : permissions.filter((p) => p.permission_code === code && p.branch_id).map((p) => p.branch_id as string),
-      signIn: async (email, password) => {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+      signIn: async (loginId, password) => {
+        const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(loginId), password });
+        return error ? error.message : null;
+      },
+      mustChangePassword: session?.user.user_metadata?.must_change_password === true,
+      changePassword: async (newPassword) => {
+        const { error } = await supabase.auth.updateUser({
+          password: newPassword,
+          data: { must_change_password: false },
+        });
         return error ? error.message : null;
       },
       signOut: async () => {

@@ -5,6 +5,7 @@ import { useAuth } from "./lib/auth";
 import { isConfigured } from "./lib/supabase";
 import AccountStatus from "./pages/AccountStatus";
 import Approvals from "./pages/Approvals";
+import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
 import EmployeeNew from "./pages/EmployeeNew";
 import EmployeeProfile from "./pages/EmployeeProfile";
@@ -14,12 +15,13 @@ import Setup from "./pages/Setup";
 import SetupNeeded from "./pages/SetupNeeded";
 
 export default function App() {
-  const { loading, session, profile } = useAuth();
+  const { loading, session, profile, mustChangePassword } = useAuth();
 
   if (!isConfigured) return <SetupNeeded />;
   if (loading) return <FullScreenSpinner />;
   if (!session) return <Login />;
   if (!profile || profile.status !== "active") return <AccountStatus />;
+  if (mustChangePassword) return <ChangePassword forced />;
 
   return (
     <Routes>
@@ -30,6 +32,7 @@ export default function App() {
         <Route path="employees/:id" element={<EmployeeProfile />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="setup" element={<Setup />} />
+        <Route path="password" element={<ChangePassword />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
