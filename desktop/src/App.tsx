@@ -5,6 +5,7 @@ import { useAuth } from "./lib/auth";
 import { isConfigured } from "./lib/supabase";
 import AccountStatus from "./pages/AccountStatus";
 import Approvals from "./pages/Approvals";
+import Attendance from "./pages/Attendance";
 import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
 import DecisionDetail from "./pages/DecisionDetail";
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="account" element={<MyAccount />} />
         <Route path="tasks" element={<Tasks />} />
         <Route path="tasks/:id" element={<TaskDetail />} />
+        <Route path="attendance" element={<Attendance />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

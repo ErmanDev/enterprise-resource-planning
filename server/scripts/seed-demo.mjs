@@ -310,6 +310,37 @@ must(await bm.schema("hr").rpc("update_task", { p_task_id: stallTask.id, p_note:
 must(await hr.schema("hr").rpc("update_task", { p_task_id: payrollTask.id, p_note: "Sent to Finance.", p_status: "done" }), "task done");
 console.log("✓ 4 tasks (1 overdue, 1 in progress, 1 done)");
 
+// ---- 9. Attendance (recorded by HR for the past week) -------------------------------
+must(
+  await ceo.schema("core").from("branches").update({ shift_start: "17:00", grace_minutes: 15 }).eq("id", branch.Valencia),
+  "Valencia shift",
+);
+const at = (offset, hhmm) => `${day(offset)}T${hhmm}:00+08:00`;
+const week = [
+  [pedro.id, -6, "present", "16:50", "23:40", "Regular shift"],
+  [pedro.id, -5, "late", "17:40", "23:55", "Late: supplier delivery ran over"],
+  [pedro.id, -4, "present", "16:55", "23:30", "Regular shift"],
+  [ana.id, -6, "present", "16:58", "23:50", "Regular shift"],
+  [ana.id, -5, "absent", null, null, "Sick, texted at 3 PM"],
+  [ana.id, -4, "present", "17:05", "23:45", "Regular shift"],
+  [dan.id, -6, "day_off", null, null, "Weekly day off"],
+  [dan.id, -5, "present", "06:00", "14:00", "Morning delivery run"],
+];
+for (const [emp, d, status, tin, tout, note] of week) {
+  must(
+    await hr.schema("hr").rpc("record_attendance", {
+      p_employee_id: emp,
+      p_work_date: day(d),
+      p_status: status,
+      p_time_in: tin ? at(d, tin) : null,
+      p_time_out: tout ? at(d, tout) : null,
+      p_note: note,
+    }),
+    "attendance",
+  );
+}
+console.log("✓ Valencia shift 5 PM (+15 min) and 8 attendance records");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, ".demo-credentials.txt"),

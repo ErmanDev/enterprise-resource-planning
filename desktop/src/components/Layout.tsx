@@ -1,4 +1,4 @@
-import { Building2, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, ScrollText, Users } from "lucide-react";
+import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, ScrollText, Users } from "lucide-react";
 import type { ComponentType } from "react";
 import { NavLink, Outlet } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -30,6 +30,7 @@ export default function Layout() {
       badge: isApprover ? pending.data : undefined,
     },
     { to: "/tasks", label: "Tasks", icon: ListChecks, ready: true, visible: true },
+    { to: "/attendance", label: "Attendance", icon: CalendarCheck, ready: true, visible: true },
     { to: "/decisions", label: "Decisions", icon: ScrollText, ready: true, visible: true },
     {
       to: "/setup",

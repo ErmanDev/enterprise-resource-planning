@@ -38,6 +38,7 @@ const tableLabel: Record<string, string> = {
   decision_notes: "decision update",
   tasks: "task",
   task_updates: "task update",
+  attendance: "attendance",
 };
 
 const actionVerb: Record<string, string> = {

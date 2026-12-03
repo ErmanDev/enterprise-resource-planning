@@ -21,6 +21,8 @@ export interface BranchRow {
   is_active: boolean;
   active_staff: number;
   pending_staff: number;
+  shift_start: string | null; // "HH:MM:SS", null = lateness not tracked
+  grace_minutes: number;
 }
 
 export interface DepartmentRow {
@@ -104,6 +106,8 @@ export interface BranchInput {
   town: string | null;
   province: string | null;
   address: string | null;
+  shift_start: string | null;
+  grace_minutes: number;
 }
 
 export const useSaveBranch = () =>

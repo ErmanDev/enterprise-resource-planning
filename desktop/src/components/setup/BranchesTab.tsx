@@ -39,6 +39,7 @@ export default function BranchesTab() {
               <tr>
                 <th className="px-4 py-2.5">Branch</th>
                 <th className="px-4 py-2.5">Location</th>
+                <th className="px-4 py-2.5">Shift</th>
                 <th className="px-4 py-2.5 text-right">Active staff</th>
                 <th className="px-4 py-2.5">Status</th>
                 <th className="px-4 py-2.5" />
@@ -55,6 +56,9 @@ export default function BranchesTab() {
                   </td>
                   <td className="px-4 py-2.5 text-stone-600">
                     {[b.address, b.town, b.province].filter(Boolean).join(", ") || "—"}
+                  </td>
+                  <td className="num px-4 py-2.5 text-xs text-stone-600">
+                    {b.shift_start ? `${b.shift_start.slice(0, 5)} (+${b.grace_minutes} min)` : "—"}
                   </td>
                   <td className="num px-4 py-2.5 text-right">
                     <Link to={`/employees?branch=${b.id}`} className="hover:underline">
@@ -122,6 +126,8 @@ function BranchForm({ branch, onClose }: { branch: BranchRow | null; onClose: ()
     town: branch?.town ?? "",
     province: branch?.province ?? "Bukidnon",
     address: branch?.address ?? "",
+    shift_start: branch?.shift_start?.slice(0, 5) ?? "",
+    grace_minutes: String(branch?.grace_minutes ?? 15),
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
 
@@ -130,7 +136,14 @@ function BranchForm({ branch, onClose }: { branch: BranchRow | null; onClose: ()
     await save.mutateAsync({
       id: branch?.id,
       businessUnitId: branch?.business_unit_id ?? options.data?.businessUnits[0]?.id ?? "",
-      values: { name: f.name.trim(), town: blankToNull(f.town), province: blankToNull(f.province), address: blankToNull(f.address) },
+      values: {
+        name: f.name.trim(),
+        town: blankToNull(f.town),
+        province: blankToNull(f.province),
+        address: blankToNull(f.address),
+        shift_start: blankToNull(f.shift_start),
+        grace_minutes: Math.max(0, Math.min(240, Number(f.grace_minutes) || 0)),
+      },
     });
     onClose();
   }
@@ -150,6 +163,12 @@ function BranchForm({ branch, onClose }: { branch: BranchRow | null; onClose: ()
         </Field>
         <Field label="Address">
           <Input value={f.address} onChange={set("address")} placeholder="Street, barangay" />
+        </Field>
+        <Field label="Shift starts" hint="Leave blank to not track lateness">
+          <Input type="time" value={f.shift_start} onChange={set("shift_start")} />
+        </Field>
+        <Field label="Grace period (minutes)" hint="Clock-ins after this count as late">
+          <Input type="number" min={0} max={240} value={f.grace_minutes} onChange={set("grace_minutes")} />
         </Field>
       </div>
       {save.error && <ErrorNote error={save.error} />}
