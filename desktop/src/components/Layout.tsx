@@ -29,7 +29,13 @@ export default function Layout() {
       visible: isApprover || can("hr.request.view") || can("hr.request.submit"),
       badge: isApprover ? pending.data : undefined,
     },
-    { to: "/setup", label: "Branches & setup", icon: Building2, ready: false, visible: can("core.config.manage") },
+    {
+      to: "/setup",
+      label: "Branches & setup",
+      icon: Building2,
+      ready: true,
+      visible: can("core.config.manage") || can("hr.role.manage"),
+    },
   ];
 
   const initials = profile ? `${profile.first_name[0] ?? ""}${profile.last_name[0] ?? ""}` : "";

@@ -192,6 +192,28 @@ select (status = 'rejected' and decision_note like 'Closed automatically%') as r
   select 1/0;
 \endif
 
+-- 6c. The CEO role can't be stripped or switched off from the app
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+do $$ begin
+  delete from hr.role_permissions
+   where role_id = (select id from hr.roles where code = 'ceo') and permission_code = 'hr.request.approve';
+  raise exception 'FAIL: CEO permission removal must be refused';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+do $$ begin
+  update hr.roles set is_active = false where code = 'ceo';
+  raise exception 'FAIL: switching the CEO role off must be refused';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+-- other roles stay editable by the CEO
+insert into hr.role_permissions (role_id, permission_code) select id, 'audit.view' from hr.roles where code = 'coo';
+delete from hr.role_permissions where role_id = (select id from hr.roles where code = 'coo') and permission_code = 'audit.view';
+reset role;
+\echo CEO role protected; other roles editable
+
 -- 7. Dashboard read models respect each viewer's access
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 set role authenticated;
