@@ -27,7 +27,7 @@ export function Card({
 }
 
 export function Spinner({ className = "" }: { className?: string }) {
-  return <LoaderCircle aria-label="Loading" className={`size-4 animate-spin text-stone-500 ${className}`} />;
+  return <LoaderCircle role="status" aria-label="Loading" className={`size-4 animate-spin text-stone-500 ${className}`} />;
 }
 
 export function FullScreenSpinner() {

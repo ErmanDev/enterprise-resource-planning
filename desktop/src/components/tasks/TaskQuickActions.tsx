@@ -12,7 +12,7 @@ export default function TaskQuickActions({ task, compact }: { task: TaskRow; com
   const busy = update.isPending;
   const cls = compact ? "py-1 text-xs" : "py-1.5 text-xs";
   return (
-    <span className="flex shrink-0 gap-1.5" onClick={(e) => e.preventDefault()}>
+    <span className="relative flex shrink-0 gap-1.5">
       {task.status === "todo" && (
         <Button className={cls} busy={busy} onClick={() => update.mutate({ taskId: task.id, status: "in_progress" })}>
           <CirclePlay className="size-3.5" /> Start

@@ -83,12 +83,11 @@ export default function EmployeeProfile() {
       </header>
 
       <div className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <nav className="flex gap-1 overflow-x-auto border-b border-stone-200 px-3" role="tablist">
+        <nav className="flex gap-1 overflow-x-auto border-b border-stone-200 px-3">
           {tabs.map((t) => (
             <button
               key={t.key}
-              role="tab"
-              aria-selected={tab === t.key}
+              aria-current={tab === t.key || undefined}
               onClick={() => setParams({ tab: t.key }, { replace: true })}
               className={`-mb-px border-b-2 px-3 py-2.5 text-sm whitespace-nowrap ${
                 tab === t.key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-stone-600 hover:text-stone-900"
@@ -98,7 +97,7 @@ export default function EmployeeProfile() {
             </button>
           ))}
         </nav>
-        <div className="p-5" role="tabpanel">
+        <div className="p-5">
           {tab === "overview" && <OverviewTab employee={e} />}
           {tab === "roles" && <RolesTab employee={e} />}
           {tab === "requests" && <RequestsTab employee={e} />}

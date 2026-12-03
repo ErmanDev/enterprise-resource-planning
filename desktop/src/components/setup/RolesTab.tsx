@@ -71,12 +71,11 @@ export default function RolesTab() {
       <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
         <aside className="space-y-2">
           <div className="max-h-[560px] overflow-y-auto rounded-xl border border-stone-200 bg-white shadow-sm">
-            <ul className="divide-y divide-stone-100" role="listbox" aria-label="Roles">
+            <ul className="divide-y divide-stone-100" aria-label="Roles">
               {roles.data.map((r) => (
                 <li key={r.id}>
                   <button
-                    role="option"
-                    aria-selected={r.id === selectedId}
+                    aria-current={r.id === selectedId || undefined}
                     onClick={() => {
                       setSelectedId(r.id);
                       setAdding(false);
