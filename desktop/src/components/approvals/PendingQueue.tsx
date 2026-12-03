@@ -205,8 +205,8 @@ export default function PendingQueue({ rows }: { rows: QueueRow[] }) {
                     {!why && rejecting === null && (
                       <div className="flex shrink-0 gap-1.5">
                         <Button
-                          variant="primary"
-                          className="bg-emerald-700 py-1.5 text-xs hover:bg-emerald-800"
+                          variant="success"
+                          className="py-1.5 text-xs"
                           busy={busy}
                           onClick={() => void run([r], true, null)}
                         >

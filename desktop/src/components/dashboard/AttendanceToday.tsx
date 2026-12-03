@@ -1,7 +1,7 @@
 import { CalendarCheck } from "lucide-react";
 import { Link } from "react-router";
 import { attendanceLabel, attendanceTone, useToday, type BoardStatus } from "../../lib/attendance";
-import { Card, QueryState } from "../ui";
+import { Badge, Card, QueryState } from "../ui";
 
 const ORDER: BoardStatus[] = ["present", "late", "not_in", "absent", "on_leave", "day_off", "half_day"];
 
@@ -33,20 +33,9 @@ export default function AttendanceToday() {
                   <div className="mb-1 text-sm font-medium">{name}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {ORDER.filter((s) => c[s]).map((s) => (
-                      <span
-                        key={s}
-                        className={`num rounded-full px-2 py-0.5 text-xs font-medium ${
-                          {
-                            green: "bg-emerald-100 text-emerald-700",
-                            amber: "bg-amber-100 text-amber-800",
-                            red: "bg-red-100 text-red-700",
-                            blue: "bg-sky-100 text-sky-700",
-                            stone: "bg-stone-100 text-stone-700",
-                          }[attendanceTone[s]]
-                        }`}
-                      >
+                      <Badge key={s} tone={attendanceTone[s]}>
                         {attendanceLabel[s]} {c[s]}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 </li>
