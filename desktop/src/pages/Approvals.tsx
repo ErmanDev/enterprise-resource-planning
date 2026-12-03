@@ -60,7 +60,7 @@ export default function Approvals() {
     <div className="mx-auto max-w-6xl space-y-4 p-6">
       <header>
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <ClipboardCheck className="size-6 text-stone-400" /> Approvals
+          <ClipboardCheck className="size-6 text-stone-500" /> Approvals
         </h1>
         <p className="text-sm text-stone-500">
           {can("hr.request.approve")
@@ -94,13 +94,13 @@ export default function Approvals() {
 
       <div className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-3 shadow-sm">
         <label className="relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-400" />
+          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-500" />
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Search employee, EMP or REQ number"
             aria-label="Search requests"
-            className="w-full rounded-lg border border-stone-300 py-2 pr-3 pl-9 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+            className="w-full rounded-lg border border-stone-300 py-2 pr-3 pl-9 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
           />
         </label>
         <Select aria-label="Request type" value={type} onChange={(e) => update({ type: e.target.value, page: "" })} className="w-auto!">

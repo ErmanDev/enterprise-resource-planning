@@ -97,7 +97,7 @@ function RequestRow({
             <button
               disabled={decide.isPending}
               onClick={() => decide.mutate({ id: r.id, approve: true })}
-              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
             >
               {decide.isPending ? <Spinner className="size-3 text-white" /> : <Check className="size-3.5" />}
               Approve
@@ -127,8 +127,9 @@ function RequestRow({
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            aria-label="Reason for rejecting"
             placeholder="Reason for rejecting (shown to the requester)"
-            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+            className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-1.5 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
           />
           <button
             type="submit"

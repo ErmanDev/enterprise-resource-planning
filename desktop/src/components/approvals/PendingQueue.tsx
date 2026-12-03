@@ -131,6 +131,7 @@ export default function PendingQueue({ rows }: { rows: QueueRow[] }) {
             required
             value={reason}
             onChange={(e) => setReason(e.target.value)}
+            aria-label="Reason for rejecting"
             placeholder="Reason for rejecting"
             className="min-w-64 flex-1"
           />
@@ -205,7 +206,7 @@ export default function PendingQueue({ rows }: { rows: QueueRow[] }) {
                       <div className="flex shrink-0 gap-1.5">
                         <Button
                           variant="primary"
-                          className="bg-emerald-600 py-1.5 text-xs hover:bg-emerald-700"
+                          className="bg-emerald-700 py-1.5 text-xs hover:bg-emerald-800"
                           busy={busy}
                           onClick={() => void run([r], true, null)}
                         >

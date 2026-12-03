@@ -174,6 +174,7 @@ function Timeline({ decisionId, current, canUpdate }: { decisionId: string; curr
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              aria-label="Note"
               placeholder="What happened, what's next"
             />
           </Field>

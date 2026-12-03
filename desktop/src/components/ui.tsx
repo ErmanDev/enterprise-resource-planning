@@ -17,7 +17,7 @@ export function Card({
   return (
     <section className={`flex min-w-0 flex-col rounded-xl border border-stone-200 bg-white shadow-sm ${className}`}>
       <header className="flex items-center gap-2 border-b border-stone-100 px-4 py-3">
-        {icon && <span className="text-stone-400">{icon}</span>}
+        {icon && <span className="text-stone-500">{icon}</span>}
         <h2 className="text-sm font-semibold text-stone-800">{title}</h2>
         {action && <div className="ml-auto">{action}</div>}
       </header>
@@ -27,7 +27,7 @@ export function Card({
 }
 
 export function Spinner({ className = "" }: { className?: string }) {
-  return <LoaderCircle aria-label="Loading" className={`size-4 animate-spin text-stone-400 ${className}`} />;
+  return <LoaderCircle aria-label="Loading" className={`size-4 animate-spin text-stone-500 ${className}`} />;
 }
 
 export function FullScreenSpinner() {

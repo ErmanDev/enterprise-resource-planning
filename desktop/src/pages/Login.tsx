@@ -23,11 +23,11 @@ export default function Login() {
     <div className="flex h-full items-center justify-center bg-gradient-to-br from-brand-50 via-stone-100 to-stone-200 p-6">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-500 text-xl font-bold text-white shadow">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-600 text-xl font-bold text-white shadow">
             PB
           </div>
           <h1 className="text-xl font-semibold">Panoy Balutan IBMS</h1>
-          <p className="text-sm text-stone-500">Sign in with your employee account</p>
+          <p className="text-sm text-stone-600">Sign in with your employee account</p>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
@@ -43,7 +43,7 @@ export default function Login() {
               autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
             />
           </label>
           <label className="block">
@@ -54,7 +54,7 @@ export default function Login() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
             />
           </label>
 
@@ -70,7 +70,7 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-stone-500">
+        <p className="mt-4 text-center text-xs text-stone-600">
           Your login ID is your employee number (EMP-…). No login yet, or forgot your password? Ask HR.
         </p>
       </div>

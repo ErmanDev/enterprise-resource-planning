@@ -47,12 +47,12 @@ export default function BranchesTab() {
             </thead>
             <tbody className="divide-y divide-stone-100">
               {q.data.map((b) => (
-                <tr key={b.id} className={b.is_active ? "" : "text-stone-400"}>
+                <tr key={b.id} className={b.is_active ? "" : "text-stone-500"}>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-2 font-medium">
-                      <Building2 className="size-4 text-stone-400" /> {b.name}
+                      <Building2 className="size-4 text-stone-500" /> {b.name}
                     </div>
-                    <div className="num text-xs text-stone-400">{b.ref_no}</div>
+                    <div className="num text-xs text-stone-500">{b.ref_no}</div>
                   </td>
                   <td className="px-4 py-2.5 text-stone-600">
                     {[b.address, b.town, b.province].filter(Boolean).join(", ") || "—"}

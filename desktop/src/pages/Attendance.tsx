@@ -36,7 +36,7 @@ export default function Attendance() {
     <div className="mx-auto max-w-6xl space-y-4 p-6">
       <header>
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <CalendarCheck className="size-6 text-stone-400" /> Attendance
+          <CalendarCheck className="size-6 text-stone-500" /> Attendance
         </h1>
         <p className="text-sm text-stone-500">Clock-in times come from the server in Manila time, so they can't be changed on a device.</p>
       </header>

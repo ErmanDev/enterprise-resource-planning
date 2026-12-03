@@ -20,7 +20,7 @@ export default function TaskQuickActions({ task, compact }: { task: TaskRow; com
       )}
       <Button
         variant="primary"
-        className={`${cls} bg-emerald-600 hover:bg-emerald-700`}
+        className={`${cls} bg-emerald-700 hover:bg-emerald-800`}
         busy={busy}
         onClick={() => update.mutate({ taskId: task.id, status: "done" })}
       >

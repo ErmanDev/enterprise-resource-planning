@@ -45,7 +45,7 @@ export default function StatCards() {
           >
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-stone-500">{s.label}</span>
-              <s.icon className={`size-4 ${hot ? "text-brand-600" : "text-stone-400"}`} />
+              <s.icon className={`size-4 ${hot ? "text-brand-600" : "text-stone-500"}`} />
             </div>
             <div className={`num mt-2 text-2xl font-semibold ${hot ? "text-brand-700" : "text-stone-900"}`}>
               {formatInt(s.value)}
