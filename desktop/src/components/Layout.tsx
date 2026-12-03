@@ -1,6 +1,7 @@
 import { Building2, ClipboardCheck, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { ComponentType } from "react";
 import { NavLink, Outlet } from "react-router";
+import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
 
 interface NavItem {
@@ -9,10 +10,13 @@ interface NavItem {
   icon: ComponentType<{ className?: string }>;
   ready: boolean;
   visible: boolean;
+  badge?: number;
 }
 
 export default function Layout() {
   const { profile, signOut, can } = useAuth();
+  const isApprover = can("hr.request.approve");
+  const pending = usePendingCount(isApprover);
 
   const items: NavItem[] = [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, ready: true, visible: true },
@@ -21,8 +25,9 @@ export default function Layout() {
       to: "/approvals",
       label: "Approvals",
       icon: ClipboardCheck,
-      ready: false,
-      visible: can("hr.request.approve") || can("hr.request.view"),
+      ready: true,
+      visible: isApprover || can("hr.request.view") || can("hr.request.submit"),
+      badge: isApprover ? pending.data : undefined,
     },
     { to: "/setup", label: "Branches & setup", icon: Building2, ready: false, visible: can("core.config.manage") },
   ];
@@ -57,6 +62,14 @@ export default function Layout() {
                 >
                   <item.icon className="size-4" />
                   {item.label}
+                  {item.badge ? (
+                    <span
+                      className="num ml-auto rounded-full bg-amber-100 px-1.5 text-xs font-medium text-amber-800"
+                      aria-label={`${item.badge} waiting`}
+                    >
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </NavLink>
               ) : (
                 <span

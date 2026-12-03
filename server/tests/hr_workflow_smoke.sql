@@ -169,6 +169,29 @@ select count(*) as bm_access_log from audit.sensitive_access_log \gset
 \echo Restricted-data views of the branch manager they can see: :bm_access_log
 reset role;
 
+-- 6b. Rejecting a new account closes that person's other pending requests
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+insert into hr.employees (business_unit_id, branch_id, first_name, last_name, mobile, position_title, employment_type)
+values (:'bu', :'valencia', 'Rita', 'Turned-Down', '09170000006', 'Vendor', 'commission_based')
+returning id as rita_emp \gset
+select (hr.submit_request(:'rita_emp', 'role_grant',
+        jsonb_build_object('role_id', :'role_vendor'::uuid, 'branch_id', :'valencia'::uuid))).id as req_rita_role \gset
+reset role;
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+select id as req_rita_new from hr.change_requests where employee_id = :'rita_emp' and request_type = 'new_account' \gset
+select status from hr.decide_request(:'req_rita_new', false, 'Not hiring for this route');
+reset role;
+select (status = 'rejected' and decision_note like 'Closed automatically%') as rita_role_closed
+  from hr.change_requests where id = :'req_rita_role' \gset
+\echo Rejected account closed the role request too: :rita_role_closed
+\if :rita_role_closed
+\else
+  \echo FAIL: role request for a rejected account was left open
+  select 1/0;
+\endif
+
 -- 7. Dashboard read models respect each viewer's access
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 set role authenticated;
