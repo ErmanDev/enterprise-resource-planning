@@ -7,6 +7,8 @@ import AccountStatus from "./pages/AccountStatus";
 import Approvals from "./pages/Approvals";
 import ChangePassword from "./pages/ChangePassword";
 import Dashboard from "./pages/Dashboard";
+import DecisionDetail from "./pages/DecisionDetail";
+import Decisions from "./pages/Decisions";
 import EmployeeNew from "./pages/EmployeeNew";
 import EmployeeProfile from "./pages/EmployeeProfile";
 import Employees from "./pages/Employees";
@@ -32,6 +34,8 @@ export default function App() {
         <Route path="employees/:id" element={<EmployeeProfile />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="setup" element={<Setup />} />
+        <Route path="decisions" element={<Decisions />} />
+        <Route path="decisions/:id" element={<DecisionDetail />} />
         <Route path="password" element={<ChangePassword />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

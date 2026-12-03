@@ -232,6 +232,54 @@ must(
 );
 console.log("✓ 3 documents (1 expired, 2 expiring) and restricted HR data");
 
+// ---- 7. Decision log (recorded by the CEO through the app's permissions) ----------
+// Every row names every column: in a multi-row insert a missing key becomes NULL, not the default.
+const decisions = must(
+  await ceo
+    .schema("core")
+    .from("decisions")
+    .insert([
+      {
+        business_unit_id: bu.id, category: "pricing", status: "done", decided_on: day(-20), visibility: "leadership",
+        title: "Cooked balut price to ₱22",
+        decision: "Raise the retail price of cooked balut from ₱20 to ₱22 at all branches and vendors.",
+        reason: "Fresh duck egg cost rose about 12% since September.",
+      },
+      {
+        business_unit_id: bu.id, category: "branch", status: "in_progress", decided_on: day(-10), visibility: "leadership",
+        title: "Open a kiosk in Maramag",
+        decision: "Open one kiosk near the Maramag public market, supplied from Valencia.",
+        reason: "Vendors report steady demand from Maramag buyers travelling to Valencia.",
+        owner_id: pedro.id, due_on: day(45),
+      },
+      {
+        business_unit_id: bu.id, category: "equipment", status: "open", decided_on: day(-14), visibility: "leadership",
+        title: "Replace two incubators",
+        decision: "Buy two replacement incubators for the production area; budget up to ₱60,000.",
+        reason: "Two units fail to hold temperature, lowering the recovery rate.",
+        owner_id: maria.id, due_on: day(-2),
+      },
+      {
+        business_unit_id: bu.id, category: "policy", status: "done", decided_on: day(-5), visibility: "all_staff",
+        title: "Daily remittance cut-off at 10 PM",
+        decision: "All vendors remit the day's collections to their branch by 10 PM.",
+        reason: "Late remittances make next-day stock planning unreliable.",
+      },
+    ])
+    .select("id, title"),
+  "decisions",
+);
+const maramag = decisions.find((d) => d.title.includes("Maramag"));
+must(
+  await bm.schema("core").rpc("add_decision_note", {
+    p_decision_id: maramag.id,
+    p_note: "Spoke with the market administrator; stall available from January.",
+    p_status: null,
+  }),
+  "decision note",
+);
+console.log("✓ 4 decisions (1 overdue, 1 company-wide) with a progress note");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, ".demo-credentials.txt"),

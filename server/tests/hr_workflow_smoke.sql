@@ -214,6 +214,47 @@ delete from hr.role_permissions where role_id = (select id from hr.roles where c
 reset role;
 \echo CEO role protected; other roles editable
 
+-- 6d. Decision log: leadership vs all-staff visibility, branch scope, notes
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
+set role authenticated;
+insert into core.decisions (business_unit_id, title, category, decision, visibility)
+values (:'bu', 'Leadership only', 'finance', 'Secret budget decision', 'leadership'),
+       (:'bu', 'Company rule', 'policy', 'Remit by 10 PM', 'all_staff');
+insert into core.decisions (business_unit_id, title, category, decision, branch_id, owner_id)
+values (:'bu', 'Valencia matter', 'branch', 'Fix the Valencia stall', :'valencia', :'bm_emp')
+returning id as dec_val \gset
+select status_to from core.add_decision_note(:'dec_val', 'Started', 'in_progress');
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+set role authenticated;
+select string_agg(title, ', ' order by title) as vendor_sees from core.decisions \gset
+reset role;
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+select string_agg(title, ', ' order by title) as bm_sees from core.decisions \gset
+-- the owner (branch manager) can post progress
+select status_to from core.add_decision_note(:'dec_val', 'Done on site', 'done');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}', false);
+set role authenticated;
+do $$ begin
+  insert into core.decisions (business_unit_id, title, category, decision)
+  select id, 'HR tries', 'other', 'x' from core.business_units limit 1;
+  raise exception 'FAIL: HR must not record decisions';
+exception when insufficient_privilege then null;
+end $$;
+reset role;
+\echo Decisions: vendor sees [:vendor_sees]; BM sees [:bm_sees]
+select (:'vendor_sees' = 'Company rule' and :'bm_sees' = 'Company rule, Valencia matter'
+        and (select status from core.decisions where id = :'dec_val') = 'done'
+        and (select count(*) from core.decision_notes where decision_id = :'dec_val') = 2) as decisions_ok \gset
+\if :decisions_ok
+\else
+  \echo FAIL: decision visibility or notes are wrong
+  select 1/0;
+\endif
+
 -- 7. Dashboard read models respect each viewer's access
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 set role authenticated;
