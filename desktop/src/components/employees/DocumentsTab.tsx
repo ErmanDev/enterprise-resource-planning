@@ -47,7 +47,7 @@ export default function DocumentsTab({ employee }: { employee: EmployeeRow }) {
             </thead>
             <tbody className="divide-y divide-stone-100">
               {rows.map((d) => (
-                <tr key={d.id} className={d.is_active ? "" : "text-stone-400"}>
+                <tr key={d.id} className={d.is_active ? "" : "text-stone-500"}>
                   <td className="py-2.5">
                     <div className="font-medium">{docTypeLabel[d.doc_type]}</div>
                     {d.notes && <div className="text-xs text-stone-500">{d.notes}</div>}

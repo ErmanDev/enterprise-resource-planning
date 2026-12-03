@@ -115,7 +115,7 @@ export default function EmployeeNew() {
           <ArrowLeft className="size-4" /> Employees
         </Link>
         <h1 className="mt-1 flex items-center gap-2 text-2xl font-semibold">
-          <UserPlus className="size-6 text-stone-400" /> Register employee
+          <UserPlus className="size-6 text-stone-500" /> Register employee
         </h1>
         <p className="text-sm text-stone-500">
           The employee starts as <strong>pending</strong>. They can sign in after the CEO approves the account.
@@ -216,7 +216,7 @@ export default function EmployeeNew() {
               Applies to: <strong>{branchId ? branchName : "all branches"}</strong>
             </>
           ) : (
-            <span className="text-stone-400">Roles decide what the employee can see and do.</span>
+            <span className="text-stone-500">Roles decide what the employee can see and do.</span>
           )}
         </div>
       </Section>

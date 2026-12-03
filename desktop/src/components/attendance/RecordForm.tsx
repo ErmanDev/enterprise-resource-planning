@@ -63,7 +63,7 @@ export default function RecordForm({
           </>
         )}
       </div>
-      <Input required value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (required), e.g. sick leave, called at 7 AM" />
+      <Input required aria-label="Reason" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason (required), e.g. sick leave, called at 7 AM" />
       {record.error && <ErrorNote error={record.error} />}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" className="py-1.5 text-xs" onClick={onDone}>

@@ -47,7 +47,7 @@ export default function Layout() {
     <div className="flex h-full">
       <aside className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-white">
         <div className="flex items-center gap-2 px-4 py-4">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-white">PB</div>
+          <div className="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">PB</div>
           <div className="leading-tight">
             <div className="text-sm font-semibold">Panoy Balutan</div>
             <div className="text-xs text-stone-500">IBMS</div>
@@ -84,7 +84,7 @@ export default function Layout() {
                 <span
                   key={item.to}
                   title="Coming next"
-                  className="flex cursor-default items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-400"
+                  className="flex cursor-default items-center gap-2 rounded-lg px-3 py-2 text-sm text-stone-500"
                 >
                   <item.icon className="size-4" />
                   {item.label}

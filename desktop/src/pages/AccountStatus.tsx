@@ -36,7 +36,7 @@ export default function AccountStatus() {
         <Icon className="mx-auto mb-3 size-10 text-brand-500" />
         <h1 className="text-lg font-semibold">{msg.title}</h1>
         <p className="mt-1 text-sm text-stone-600">{msg.body}</p>
-        <p className="mt-3 text-xs text-stone-400">
+        <p className="mt-3 text-xs text-stone-500">
           Signed in as {session?.user.email}
           {profile && ` · ${profile.ref_no}`}
         </p>

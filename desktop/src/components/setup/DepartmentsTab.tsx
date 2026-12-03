@@ -42,7 +42,7 @@ export default function DepartmentsTab() {
             </thead>
             <tbody className="divide-y divide-stone-100">
               {q.data.map((d) => (
-                <tr key={d.id} className={d.is_active ? "" : "text-stone-400"}>
+                <tr key={d.id} className={d.is_active ? "" : "text-stone-500"}>
                   <td className="px-4 py-2.5 font-medium">{d.name}</td>
                   <td className="num px-4 py-2.5 text-xs text-stone-500">{d.code}</td>
                   <td className="num px-4 py-2.5 text-right">{d.active_staff}</td>

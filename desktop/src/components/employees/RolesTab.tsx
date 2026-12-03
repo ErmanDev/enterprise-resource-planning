@@ -36,7 +36,7 @@ export default function RolesTab({ employee }: { employee: EmployeeRow }) {
             </thead>
             <tbody className="divide-y divide-stone-100">
               {rows.map((r) => (
-                <tr key={r.id} className={r.revoked_at ? "text-stone-400" : ""}>
+                <tr key={r.id} className={r.revoked_at ? "text-stone-500" : ""}>
                   <td className="py-2.5 font-medium">{r.role_name}</td>
                   <td className="py-2.5">{r.branch_name ?? "All branches"}</td>
                   <td className="py-2.5 text-xs">
@@ -76,6 +76,7 @@ export default function RolesTab({ employee }: { employee: EmployeeRow }) {
                         <Input
                           autoFocus
                           required
+                          aria-label="Reason for revoking"
                           placeholder="Reason"
                           value={reason}
                           onChange={(e) => setReason(e.target.value)}

@@ -8,7 +8,7 @@
   --color-brand-100: #fdf0c7;
   --color-brand-200: #fbdf8a;
   --color-brand-500: #e39a12;
-  --color-brand-600: #c7780b;
+  --color-brand-600: #b45309;
   --color-brand-700: #a4560d;
   --color-brand-900: #5c2d0b;
 }
@@ -20,10 +20,16 @@ body,
 }
 
 body {
-  @apply bg-stone-100 text-stone-900 antialiased;
+  @apply bg-stone-50 text-stone-900 antialiased;
 }
 
 /* Tabular figures for every number on dashboards */
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Preflight's 50% placeholder is 3.3:1; stone-500 is 4.8:1 */
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-stone-500);
 }

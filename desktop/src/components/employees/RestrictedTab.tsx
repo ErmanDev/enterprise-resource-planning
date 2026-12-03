@@ -35,7 +35,7 @@ function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
       <dt className="text-xs text-stone-500">{label}</dt>
-      <dd className="text-sm">{children || <span className="text-stone-400">—</span>}</dd>
+      <dd className="text-sm">{children || <span className="text-stone-500">—</span>}</dd>
     </div>
   );
 }

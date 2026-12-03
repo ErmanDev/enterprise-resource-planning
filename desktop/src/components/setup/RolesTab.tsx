@@ -83,9 +83,9 @@ export default function RolesTab() {
                     }}
                     className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm ${
                       r.id === selectedId ? "bg-brand-50" : "hover:bg-stone-50"
-                    } ${r.is_active ? "" : "text-stone-400"}`}
+                    } ${r.is_active ? "" : "text-stone-500"}`}
                   >
-                    {r.code === "ceo" && <Lock className="size-3.5 shrink-0 text-stone-400" />}
+                    {r.code === "ceo" && <Lock className="size-3.5 shrink-0 text-stone-500" />}
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate ${r.id === selectedId ? "font-medium text-brand-700" : ""}`}>{r.name}</span>
                       <span className="text-xs text-stone-500">
@@ -218,7 +218,7 @@ function RoleDetail({ role }: { role: RoleRow }) {
                               Sensitive
                             </span>
                           )}
-                          <span className="num block text-[11px] text-stone-400">{p.code}</span>
+                          <span className="num block text-[11px] text-stone-500">{p.code}</span>
                         </span>
                       </label>
                     );

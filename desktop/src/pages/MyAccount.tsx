@@ -14,7 +14,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-3 gap-3 py-1.5">
       <dt className="text-sm text-stone-500">{label}</dt>
-      <dd className="col-span-2 text-sm">{children || <span className="text-stone-400">—</span>}</dd>
+      <dd className="col-span-2 text-sm">{children || <span className="text-stone-500">—</span>}</dd>
     </div>
   );
 }
@@ -156,7 +156,7 @@ export default function MyAccount() {
 
       <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
         <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold">
-          <ShieldCheck className="size-4 text-stone-400" /> My restricted details
+          <ShieldCheck className="size-4 text-stone-500" /> My restricted details
         </h2>
         <RestrictedTab key={e.id} employee={e} />
       </section>
@@ -177,7 +177,7 @@ export default function MyAccount() {
                       {!a.was_me && <span className="text-xs text-stone-500"> · {a.viewer_position}</span>}
                       {a.purpose && !a.was_me && <div className="text-xs text-stone-600">Reason given: “{a.purpose}”</div>}
                     </div>
-                    <time dateTime={a.occurred_at} title={formatDate(a.occurred_at)} className="shrink-0 text-xs text-stone-400">
+                    <time dateTime={a.occurred_at} title={formatDate(a.occurred_at)} className="shrink-0 text-xs text-stone-500">
                       {timeAgo(a.occurred_at)}
                     </time>
                   </li>

@@ -49,7 +49,7 @@ export default function Employees() {
       <header className="flex flex-wrap items-center gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            <Users className="size-6 text-stone-400" /> Employees
+            <Users className="size-6 text-stone-500" /> Employees
           </h1>
           <p className="text-sm text-stone-500">
             {q.data ? `${formatInt(total)} ${total === 1 ? "person" : "people"}` : " "}
@@ -67,13 +67,13 @@ export default function Employees() {
 
       <div className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-3 shadow-sm">
         <label className="relative min-w-64 flex-1">
-          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-400" />
+          <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-500" />
           <input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="Search name, EMP number, mobile or position"
             aria-label="Search employees"
-            className="w-full rounded-lg border border-stone-300 py-2 pr-3 pl-9 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-200"
+            className="w-full rounded-lg border border-stone-300 py-2 pr-3 pl-9 text-sm outline-none focus:border-brand-600 focus:ring-1 focus:ring-brand-600"
           />
         </label>
         <Select

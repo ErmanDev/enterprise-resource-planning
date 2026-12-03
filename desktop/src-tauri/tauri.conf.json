@@ -13,8 +13,10 @@
     "windows": [
       {
         "title": "Panoy Balutan IBMS",
-        "width": 800,
-        "height": 600
+        "width": 1280,
+        "minWidth": 1080,
+        "height": 720,
+        "minHeight": 600
       }
     ],
     "security": {

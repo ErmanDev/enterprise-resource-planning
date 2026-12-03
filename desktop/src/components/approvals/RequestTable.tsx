@@ -50,7 +50,7 @@ export default function RequestTable({
                   <td className="px-4 py-2.5">
                     <div className="font-medium">{requestTypeLabel[r.request_type]}</div>
                     {detail && <div className="text-xs text-stone-600">{detail}</div>}
-                    <div className="num text-xs text-stone-400">{r.ref_no}</div>
+                    <div className="num text-xs text-stone-500">{r.ref_no}</div>
                   </td>
                   <td className="px-4 py-2.5">
                     <Link to={`/employees/${r.employee_id}`} className="hover:underline">
@@ -70,7 +70,7 @@ export default function RequestTable({
                     ) : (
                       <>
                         {r.decided_at && formatDate(r.decided_at)}
-                        <div className="text-stone-400">by {r.decided_by_name ?? "—"}</div>
+                        <div className="text-stone-500">by {r.decided_by_name ?? "—"}</div>
                       </>
                     )}
                   </td>

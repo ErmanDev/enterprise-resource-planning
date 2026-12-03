@@ -58,7 +58,7 @@ export default function ChangePassword({ forced = false }: { forced?: boolean })
     return (
       <div className="mx-auto max-w-md space-y-4 p-6">
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <KeyRound className="size-6 text-stone-400" /> Change password
+          <KeyRound className="size-6 text-stone-500" /> Change password
         </h1>
         {form}
       </div>
