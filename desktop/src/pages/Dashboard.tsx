@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import ClockCard from "../components/attendance/ClockCard";
 import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
+import AttendanceToday from "../components/dashboard/AttendanceToday";
 import ExpiringDocuments from "../components/dashboard/ExpiringDocuments";
 import OpenDecisions from "../components/dashboard/OpenDecisions";
 import { MyTasksCard, OverdueTeamTasksCard } from "../components/dashboard/TaskCards";
@@ -27,6 +29,8 @@ export default function Dashboard() {
     activity: can("audit.view"),
     noLogin: can("hr.login.manage"),
     decisions: can("decision.view") || can("decision.record"),
+    clock: true,
+    attendance: can("attendance.manage"),
     myTasks: true,
     teamTasks: can("task.assign"),
   };
@@ -54,9 +58,11 @@ export default function Dashboard() {
 
       <div className="grid gap-5 xl:grid-cols-3">
         {show.approvals && <PendingApprovals />}
+        {show.clock && <ClockCard />}
         {show.myTasks && <MyTasksCard />}
         {show.teamTasks && <OverdueTeamTasksCard />}
         {show.decisions && <OpenDecisions />}
+        {show.attendance && <AttendanceToday />}
         {show.headcount && <Headcount />}
         {show.expiring && <ExpiringDocuments />}
         {show.activity && <RecentActivity />}

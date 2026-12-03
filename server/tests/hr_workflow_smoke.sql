@@ -298,6 +298,43 @@ select (:vendor_tasks = 1 and :'task_ok') as tasks_ok \gset
   select 1/0;
 \endif
 
+-- 6f. Attendance: lateness from the branch shift, one clock-in, manager records, scope
+update core.branches set shift_start = '00:00', grace_minutes = 0 where id = :'valencia';
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+set role authenticated;
+select status as vendor_status from hr.clock_in('At the stall') \gset
+do $$ begin
+  perform hr.clock_in(null);
+  raise exception 'FAIL: second clock-in must be refused';
+exception when others then
+  if sqlerrm like 'FAIL:%' then raise; end if;
+end $$;
+select (time_out is not null) as clocked_out from hr.clock_out('Sold out') \gset
+reset role;
+
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}', false);
+set role authenticated;
+select status as bm_recorded from hr.record_attendance(:'vendor_emp', (now() at time zone 'Asia/Manila')::date - 1, 'absent', null, null, 'Sick, texted at 6 AM') \gset
+do $$ begin
+  perform hr.record_attendance(current_setting('test.kib')::uuid, current_date - 1, 'absent', null, null, 'x');
+  raise exception 'FAIL: branch manager must not record attendance in another branch';
+exception when insufficient_privilege then null;
+end $$;
+select count(*) as bm_rows from hr.attendance \gset
+reset role;
+select set_config('request.jwt.claims', '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}', false);
+set role authenticated;
+select count(*) as vendor_rows from hr.attendance \gset
+reset role;
+update core.branches set shift_start = null where id = :'valencia';
+\echo Attendance: vendor clocked in as :vendor_status, clocked out :clocked_out; BM recorded :bm_recorded; rows BM :bm_rows vendor :vendor_rows
+select (:'vendor_status' = 'late' and :'clocked_out' and :'bm_recorded' = 'absent' and :bm_rows = 2 and :vendor_rows = 2) as attendance_ok \gset
+\if :attendance_ok
+\else
+  \echo FAIL: attendance rules are wrong
+  select 1/0;
+\endif
+
 -- 7. Dashboard read models respect each viewer's access
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}', false);
 set role authenticated;
