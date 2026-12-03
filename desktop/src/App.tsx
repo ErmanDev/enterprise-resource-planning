@@ -10,6 +10,7 @@ import EmployeeNew from "./pages/EmployeeNew";
 import EmployeeProfile from "./pages/EmployeeProfile";
 import Employees from "./pages/Employees";
 import Login from "./pages/Login";
+import Setup from "./pages/Setup";
 import SetupNeeded from "./pages/SetupNeeded";
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="employees/new" element={<EmployeeNew />} />
         <Route path="employees/:id" element={<EmployeeProfile />} />
         <Route path="approvals" element={<Approvals />} />
+        <Route path="setup" element={<Setup />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
