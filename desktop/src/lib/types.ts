@@ -94,6 +94,8 @@ export interface AccountWithoutLogin {
   email: string | null;
   approved_at: string | null;
   branch_name: string;
+  branch_id: string | null;
+  first_name: string;
 }
 
 export interface Lookup {

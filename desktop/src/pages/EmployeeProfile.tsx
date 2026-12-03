@@ -1,6 +1,7 @@
 import { ArrowLeft, KeyRound } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router";
 import DocumentsTab from "../components/employees/DocumentsTab";
+import LoginAccess from "../components/employees/LoginAccess";
 import OverviewTab from "../components/employees/OverviewTab";
 import RequestActions from "../components/employees/RequestActions";
 import RequestsTab from "../components/employees/RequestsTab";
@@ -71,6 +72,13 @@ export default function EmployeeProfile() {
             </p>
           </div>
           <RequestActions employee={e} />
+          <LoginAccess
+            employeeId={e.id}
+            branchId={e.branch_id}
+            firstName={e.first_name}
+            hasLogin={e.has_login}
+            status={e.status}
+          />
         </div>
       </header>
 

@@ -23,7 +23,7 @@ export default function Dashboard() {
     headcount: can("hr.employee.view"),
     expiring: can("hr.document.view"),
     activity: can("audit.view"),
-    noLogin: can("core.config.manage") || can("hr.employee.edit"),
+    noLogin: can("hr.login.manage"),
   };
   const anything = Object.values(show).some(Boolean);
 

@@ -43,6 +43,7 @@ const actionVerb: Record<string, string> = {
 };
 
 export function describeActivity(action: string, table: string, changed: string[] | null): string {
+  if (table === "logins") return changed?.[0] === "password_reset" ? "reset a staff password" : "created a staff login";
   const what = tableLabel[table] ?? table.replace(/_/g, " ");
   if (action === "UPDATE" && changed?.length) {
     const fields = changed.slice(0, 3).map((c) => c.replace(/_/g, " ")).join(", ");

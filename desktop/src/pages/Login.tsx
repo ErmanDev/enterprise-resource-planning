@@ -15,7 +15,7 @@ export default function Login() {
     setBusy(true);
     setError(null);
     const message = await signIn(email.trim(), password);
-    if (message) setError(message === "Invalid login credentials" ? "Wrong email or password." : message);
+    if (message) setError(message === "Invalid login credentials" ? "Wrong login ID or password." : message);
     setBusy(false);
   }
 
@@ -32,11 +32,14 @@ export default function Login() {
 
         <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-stone-700">Email</span>
+            <span className="mb-1 block text-sm font-medium text-stone-700">Login ID</span>
             <input
-              type="email"
+              type="text"
               required
               autoComplete="username"
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="EMP-0004"
               autoFocus
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -68,7 +71,7 @@ export default function Login() {
         </form>
 
         <p className="mt-4 text-center text-xs text-stone-500">
-          No account yet? Ask HR to register you. Accounts are activated after approval.
+          Your login ID is your employee number (EMP-…). No login yet, or forgot your password? Ask HR.
         </p>
       </div>
     </div>
