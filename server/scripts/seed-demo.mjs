@@ -435,6 +435,21 @@ for (const [i, [code, first, last, position, deptCode, branchName]] of roleStaff
 }
 console.log(`✓ ${roleStaff.length} more staff, so every role has a login (${accounts.length} logins)`);
 
+// ---- 13. Suppliers (added by the procurement supervisor) -------------------------
+const procurement = await signedIn(loginFor("procurement_supervisor"));
+must(
+  await procurement.schema("core").from("suppliers").insert([
+    { name: "Dalisay Duck Farm", contact_person: "Rodel Dalisay", mobile: "09181110001", town: "Maramag", province: "Bukidnon",
+      egg_source: "Own duck farm, about 3,000 layers", delivery_schedule: "Mon, Wed, Fri mornings" },
+    { name: "Sumilao Duck Raisers Association", contact_person: "Elena Bagsican", mobile: "09181110002", town: "Sumilao", province: "Bukidnon",
+      egg_source: "Pooled from member backyard raisers", delivery_schedule: "Tuesdays and Saturdays" },
+    { name: "Pangantucan Egg Traders", contact_person: "Romy Saway", town: "Pangantucan", province: "Bukidnon",
+      egg_source: "Trader, buys from several farms", delivery_schedule: "On call", notes: "Backup when farm supply is short." },
+  ]),
+  "suppliers",
+);
+console.log("✓ 3 suppliers");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, "demo-credentials.md"),
