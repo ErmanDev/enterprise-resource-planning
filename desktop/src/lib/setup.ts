@@ -236,6 +236,10 @@ export interface LocationRow {
   employee_id: string | null;
   vendor_name: string | null;
   is_active: boolean;
+  /** Where a vendor or kiosk sells. */
+  area: string | null;
+  attendant_id: string | null;
+  attendant_name: string | null;
 }
 
 export const useLocations = () =>

@@ -171,23 +171,29 @@ export default function Stock() {
 
 type Line = { productId: string; qty: string };
 
-function RecordForm({
+export function RecordForm({
   locations,
   destinations,
   defaultLocation,
+  initialKind = "receipt",
+  initialTo = "",
+  title = "Record stock",
   onClose,
 }: {
   locations: LocationRow[];
   destinations: LocationRow[];
   defaultLocation: string;
+  initialKind?: MovementKind;
+  initialTo?: string;
+  title?: string;
   onClose: () => void;
 }) {
   const { canFor } = useAuth();
   const products = useProducts();
   const record = useRecordStock();
   const [locationId, setLocationId] = useState(locations.some((l) => l.id === defaultLocation) ? defaultLocation : "");
-  const [picked, setKind] = useState<MovementKind>("receipt");
-  const [toId, setToId] = useState("");
+  const [picked, setKind] = useState<MovementKind>(initialKind);
+  const [toId, setToId] = useState(initialTo);
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "" }]);
@@ -217,7 +223,7 @@ function RecordForm({
 
   return (
     <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} className="space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">Record stock</h2>
+      <h2 className="text-lg font-semibold">{title}</h2>
       <div className={`grid gap-3 ${moves ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
         <Field label="Type" required hint={kindHint[kind]}>
           <Select value={kind} onChange={(e) => setKind(e.target.value as MovementKind)}>
