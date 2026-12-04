@@ -341,6 +341,38 @@ for (const [emp, d, status, tin, tout, note] of week) {
 }
 console.log("✓ Valencia shift 5 PM (+15 min) and 8 attendance records");
 
+// ---- 10. Products and prices (demo amounts, set by the CEO like in the app) --------
+// Manila date: set_price refuses dates before today in Manila, which can be a day ahead of UTC.
+const manilaDay = (offset) => new Date(Date.now() + 8 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
+const products = must(
+  await ceo.schema("core").from("products").insert([
+    { name: "Cooked balut", category: "cooked_balut", unit: "piece" },
+    { name: "Penoy", category: "penoy", unit: "piece" },
+    { name: "Raw balut", category: "raw_balut", unit: "piece" },
+    { name: "Fresh duck egg", category: "fresh_egg", unit: "piece" },
+  ]).select("id, name"),
+  "products",
+);
+const prd = Object.fromEntries(products.map((x) => [x.name, x.id]));
+const prices = [
+  [prd["Cooked balut"], "retail", 20, 0, null, "Starting price"],
+  [prd["Cooked balut"], "retail", 22, 0, branch.Valencia, "Valencia: higher rent at the terminal"],
+  [prd["Cooked balut"], "retail", 21, 7, null, "Feed cost increase"],
+  [prd["Penoy"], "retail", 18, 0, null, "Starting price"],
+  [prd["Raw balut"], "retail", 15, 0, null, "Starting price"],
+  [prd["Raw balut"], "wholesale", 13, 0, null, "Starting price"],
+  [prd["Fresh duck egg"], "wholesale", 8.5, 0, null, "Starting price"],
+];
+for (const [id, channel, price, offset, branchId, note] of prices) {
+  must(
+    await ceo.schema("core").rpc("set_price", {
+      p_product_id: id, p_channel: channel, p_price: price, p_effective_from: manilaDay(offset), p_branch_id: branchId, p_note: note,
+    }),
+    "price",
+  );
+}
+console.log("✓ 4 products, 7 prices (1 Valencia price, 1 scheduled change)");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, ".demo-credentials.txt"),
