@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { emptyDraft, newId, peso, shouldRetry, soldOf, totals, toOutgoing, type DayRow, type Draft, type LineInput, type Outgoing } from "../lib/report";
+import { flushSales } from "../lib/saleOutbox";
 import { core } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
@@ -9,6 +10,7 @@ import { Button, Card, color, ErrorText, Field } from "../ui";
 interface Outlet {
   id: string;
   name: string;
+  kind: "vendor" | "kiosk";
 }
 
 interface SentLine {
@@ -58,7 +60,14 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
 
   /** Sends whatever is waiting. Stops at the first connection problem. */
   const flush = useCallback(async () => {
+    // Sales rung up on the phone go first: the server only takes a sale made before the day's report if it arrives first.
+    const sales = await flushSales(me);
     const box = (await read<Outgoing[]>(`ibms:${me}:outbox`)) ?? [];
+    if (sales.left.length) {
+      setOffline(true);
+      setOutbox(box);
+      return;
+    }
     const left: Outgoing[] = [];
     let stop = false;
     for (const item of box) {
@@ -95,7 +104,7 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
     const cached = (await read<Outlet[]>(`ibms:${me}:outlets`)) ?? [];
     const o = await core()
       .from("v_inventory_locations")
-      .select("id,name")
+      .select("id,name,kind")
       .eq("is_active", true)
       .in("kind", ["vendor", "kiosk"])
       .or(`employee_id.eq.${me},attendant_id.eq.${me}`)
@@ -277,6 +286,7 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
                 <Field label="GCash" keyboardType="decimal-pad" placeholder="0" value={draft.gcash} onChangeText={(v) => setDraft({ ...draft, gcash: money(v) })} />
               </View>
             </View>
+            {outlet.kind === "kiosk" && <Text style={s.small}>{"Only money from sales you didn't ring up. Sales rung up on the phone are already counted."}</Text>}
             {t?.ready && <Difference value={t.difference} />}
             <Field label="Concerns (optional)" multiline value={draft.concerns} onChangeText={(v) => setDraft({ ...draft, concerns: v })} />
           </View>
