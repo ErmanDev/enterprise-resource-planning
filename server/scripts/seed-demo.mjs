@@ -454,11 +454,12 @@ console.log("✓ 3 suppliers");
 const locRows = must(await admin.schema("core").from("inventory_locations").select("id, name"), "locations");
 const loc = Object.fromEntries(locRows.map((l) => [l.name, l.id]));
 const warehouse = await signedIn(loginFor("warehouse_supervisor"));
-const stock = async (client, kind, where, offset, lines, note = null) =>
+const stock = async (client, kind, where, offset, lines, note = null, to = null) =>
   must(
     await client.schema("core").rpc("record_stock", {
       p_kind: kind, p_location_id: loc[where], p_occurred_on: manilaDay(offset),
       p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_note: note,
+      p_to_location_id: to && loc[to],
     }),
     `stock ${kind} ${where}`,
   );
@@ -467,8 +468,11 @@ await stock(warehouse, "opening", "Cooking area", -1, [["Cooked balut", 60]]);
 await stock(ceo, "opening", "Kalilangan store", -1, [["Cooked balut", 90], ["Penoy", 25]]);
 await stock(bm, "opening", "Valencia store", -1, [["Cooked balut", 150], ["Penoy", 40]]);
 await stock(warehouse, "receipt", "Main warehouse", 0, [["Fresh duck egg", 600]], "Morning delivery");
-await stock(bm, "adjustment", "Valencia store", 0, [["Cooked balut", -3]], "Cracked while unloading");
-console.log("✓ Stock: 4 opening counts, 1 receipt, 1 adjustment");
+await stock(warehouse, "transfer", "Cooking area", 0, [["Cooked balut", 40]], null, "Valencia store");
+await stock(bm, "damage", "Valencia store", 0, [["Cooked balut", 3]], "Cracked while unloading");
+await stock(bm, "return", "Valencia store", 0, [["Penoy", 10]], "Unsold at closing", "Main warehouse");
+await stock(warehouse, "adjustment", "Main warehouse", 0, [["Raw balut", -2]], "Recount: two fewer than the opening count");
+console.log("✓ Stock: 4 opening counts, 1 receipt, 1 transfer, 1 damage, 1 return, 1 adjustment");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
