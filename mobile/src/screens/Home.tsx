@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
+import ApprovalsCard from "./ApprovalsCard";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 const attendanceLabel: Record<AttendanceStatus, string> = {
@@ -39,13 +40,14 @@ interface TaskRow {
 
 /** Everything a staff member does on the phone: clock in/out and work through their open tasks. */
 export default function Home() {
-  const { profile, signOut } = useAuth();
+  const { profile, canApprove, signOut } = useAuth();
   const me = profile?.employee_id;
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -96,7 +98,10 @@ export default function Home() {
 
   return (
     <SafeAreaView style={s.page} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} />}>
+      <ScrollView contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {
+            setRefreshKey((k) => k + 1);
+            void load();
+          }} />}>
         <View style={s.header}>
           <View style={{ flex: 1 }}>
             <Text style={s.name} accessibilityRole="header">
@@ -111,6 +116,8 @@ export default function Home() {
         </View>
 
         {error && <ErrorText>{error}</ErrorText>}
+
+        {canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
 
         <Card title="My shift">
           {loading ? (
