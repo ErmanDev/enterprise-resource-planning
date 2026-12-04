@@ -34,6 +34,7 @@ tests/
   vendor_reports_smoke.sql        vendor daily report, accounted sales, resend after a dropped connection (rolled back)
   collections_smoke.sql           expected vs actual collections, short/over/settled, vendor performance (rolled back)
   settlements_smoke.sql           settling shortages and excess, vendor statements with running balance (rolled back)
+  pos_smoke.sql                   counter and kiosk sales, price kept per sale, POS with daily reports and collections (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -95,6 +96,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/vendors_
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/vendor_reports_smoke.sql       # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/collections_smoke.sql          # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/settlements_smoke.sql          # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/pos_smoke.sql                  # after seed:demo
 ```
 
 ## Deploying to the cloud project

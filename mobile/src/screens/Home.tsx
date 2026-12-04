@@ -7,6 +7,7 @@ import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
 import ApprovalsCard from "./ApprovalsCard";
 import DailyReportCard from "./DailyReportCard";
+import SellCard from "./SellCard";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 const attendanceLabel: Record<AttendanceStatus, string> = {
@@ -117,6 +118,8 @@ export default function Home() {
         </View>
 
         {error && <ErrorText>{error}</ErrorText>}
+
+        {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
         {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
 

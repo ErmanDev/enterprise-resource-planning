@@ -421,7 +421,7 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Valencia staff, attendance, stock, counts, issue stock to vendors, collections"],
+  branch_manager: [D, "Sales: ring up a sale at the Valencia store; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Stock (view)"],
@@ -434,7 +434,7 @@ const useFor = {
   cooking_staff: [P, "Clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
-  kiosk_attendant: [P, "Kiosk daily report, clock in/out, tasks"],
+  kiosk_attendant: [P, "Sell at the kiosk (works offline), daily report, clock in/out, tasks"],
   vendor: [P, "Today's report (works offline), clock in/out, tasks"],
   delivery_driver: [P, "Clock in/out, tasks"],
 };
@@ -555,6 +555,20 @@ must(
   "kiosk collection",
 );
 console.log("✓ Collection: ₱580 received from the Kalilangan kiosk (₱64 short)");
+
+// ---- 18. Counter sales at the Valencia store (rung up by the branch manager) -------
+const sale = async (lines, cash, gcash) =>
+  must(
+    await bm.schema("core").rpc("record_sale", {
+      p_client_id: crypto.randomUUID(), p_location_id: loc["Valencia store"],
+      p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_cash: cash, p_gcash: gcash, p_sold_at: null,
+    }),
+    "sale",
+  );
+await sale([["Cooked balut", 3]], 66, 0);
+await sale([["Cooked balut", 2], ["Penoy", 2]], 0, 80);
+await sale([["Penoy", 1]], 18, 0);
+console.log("✓ Sales: 3 counter sales at the Valencia store (₱164: ₱84 cash, ₱80 GCash)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
