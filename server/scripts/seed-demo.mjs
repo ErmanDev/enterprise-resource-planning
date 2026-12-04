@@ -415,10 +415,33 @@ const roleStaff = [
   ["delivery_driver", "Tony", "Lim", "Delivery Driver", "LOG", "Valencia"],
 ];
 // Ana Lopez and Dan Villanueva (section 4) stay without logins: the staff-login test creates one.
+// Where each demo login is meant to be tried. Every login works in both apps;
+// this says where the role's work is.
+const D = "Desktop", P = "Phone", DP = "Desktop + phone";
+const useFor = {
+  ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
+  hr: [D, "Employees, approvals, attendance, logins"],
+  branch_manager: [D, "Valencia staff, attendance, stock, counts, issue stock to vendors"],
+  coo: [D, "Same areas as the CEO"],
+  system_admin: [D, "Branches & setup, roles and permissions"],
+  production_supervisor: [D, "Stock (view)"],
+  procurement_supervisor: [D, "Suppliers"],
+  warehouse_supervisor: [D, "Stock: record, transfer, adjust, count"],
+  head_of_vendors: [D, "Vendors & kiosks: daily reports, selling areas"],
+  finance_supervisor: [D, "Stock and suppliers (view)"],
+  finance_staff: [D, "Stock and suppliers (view)"],
+  production_staff: [P, "Clock in/out, tasks"],
+  cooking_staff: [P, "Clock in/out, tasks"],
+  egg_collector: [P, "Clock in/out, tasks"],
+  warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
+  kiosk_attendant: [P, "Kiosk daily report, clock in/out, tasks"],
+  vendor: [P, "Today's report (works offline), clock in/out, tasks"],
+  delivery_driver: [P, "Clock in/out, tasks"],
+};
 const accounts = [
-  { role: "CEO", name: "Juan Dela Cruz", login: logins.ceo, branch: "All" },
-  { role: "HR Officer", name: "Maria Santos", login: logins.hr, branch: "All" },
-  { role: "Branch Manager", name: "Pedro Reyes", login: logins.bm, branch: "Valencia" },
+  { role: "CEO", name: "Juan Dela Cruz", login: logins.ceo, branch: "All", use: useFor.ceo },
+  { role: "HR Officer", name: "Maria Santos", login: logins.hr, branch: "All", use: useFor.hr },
+  { role: "Branch Manager", name: "Pedro Reyes", login: logins.bm, branch: "Valencia", use: useFor.branch_manager },
 ];
 const roleName = Object.fromEntries(must(await admin.schema("hr").from("roles").select("code, name"), "role names").map((r) => [r.code, r.name]));
 const loginFor = (code) => `${code.replaceAll("_", ".")}@demo.local`;
@@ -431,7 +454,7 @@ for (const [i, [code, first, last, position, deptCode, branchName]] of roleStaff
   await approve(ceo, p.accountRequest);
   await approve(ceo, await submit(hr, p.id, "role_grant", { role_id: role[code], branch_id: branchName ? branch[branchName] : null }));
   await link(p.id, await createLogin(loginFor(code)));
-  accounts.push({ role: roleName[code], name: `${first} ${last}`, login: loginFor(code), branch: branchName ?? "All" });
+  accounts.push({ role: roleName[code], name: `${first} ${last}`, login: loginFor(code), branch: branchName ?? "All", use: useFor[code] });
 }
 console.log(`✓ ${roleStaff.length} more staff, so every role has a login (${accounts.length} logins)`);
 
@@ -529,11 +552,13 @@ writeFileSync(
     "",
     `Password for every login: \`${password}\``,
     "",
-    "| Role | Name | Login | Branch |",
-    "| --- | --- | --- | --- |",
-    ...accounts.map((a) => `| ${a.role} | ${a.name} | ${a.login} | ${a.branch} |`),
+    "| Role | Name | Login | Branch | Use on | What to try |",
+    "| --- | --- | --- | --- | --- | --- |",
+    ...accounts.map((a) => `| ${a.role} | ${a.name} | ${a.login} | ${a.branch} | ${a.use[0]} | ${a.use[1]} |`),
     "",
-    "Staff can also sign in on the phone app. Ana Lopez and Dan Villanueva have no login yet (create one from their employee page).",
+    "Every login works in both apps; \"Use on\" is where that role's work is. Desktop: `pnpm tauri dev` (or `pnpm dev`, http://localhost:1420) in `desktop/`. Phone: `npx expo start` in `mobile/` (Expo Go, or `--web` for a browser preview).",
+    "",
+    "Ana Lopez and Dan Villanueva have no login yet (create one from their employee page).",
     "",
   ].join("\n"),
 );
