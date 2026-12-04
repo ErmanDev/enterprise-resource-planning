@@ -1,13 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type MovementKind = "opening" | "receipt" | "adjustment";
+export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment";
 
 export const movementLabel: Record<MovementKind, string> = {
   opening: "Opening stock",
   receipt: "Stock received",
+  transfer: "Transfer",
+  return: "Return",
+  damage: "Damaged",
   adjustment: "Adjustment",
 };
+
+/** Kinds that send stock from one location to another. */
+export const movesStock = (k: MovementKind) => k === "transfer" || k === "return";
 
 export interface OnHandRow {
   location_id: string;
@@ -32,6 +38,8 @@ export interface HistoryRow {
   unit: string;
   qty: number;
   recorded_by: string | null;
+  /** Where a transfer or return came from or went to. */
+  other_location_name: string | null;
 }
 
 function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {
@@ -65,7 +73,7 @@ export const useStockHistory = (locationId: string) =>
 export const useRecordStock = () => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { kind: MovementKind; locationId: string; occurredOn: string; lines: { product_id: string; qty: number }[]; note: string | null }) =>
+    mutationFn: async (v: { kind: MovementKind; locationId: string; occurredOn: string; lines: { product_id: string; qty: number }[]; note: string | null; toLocationId: string | null }) =>
       unwrap<{ ref_no: string }>(
         await core().rpc("record_stock", {
           p_kind: v.kind,
@@ -73,6 +81,7 @@ export const useRecordStock = () => {
           p_occurred_on: v.occurredOn,
           p_lines: v.lines,
           p_note: v.note,
+          p_to_location_id: v.toLocationId,
         }),
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }),

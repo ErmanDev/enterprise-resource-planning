@@ -6,9 +6,23 @@ import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, timeAgo, todayIso } from "../lib/format";
 import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
-import { HISTORY_LIMIT, movementLabel, useOnHand, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
+import { HISTORY_LIMIT, movementLabel, movesStock, useOnHand, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
-const kindTone = { opening: "blue", receipt: "green", adjustment: "amber" } as const;
+const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber" } as const;
+
+const kindHint: Partial<Record<MovementKind, string>> = {
+  opening: "First count of a product at this location.",
+  transfer: "Moves stock from one location to another.",
+  return: "Sends stock back, e.g. unsold stock from a store to the main warehouse.",
+  damage: "Broken or spoiled stock. It comes off this location.",
+  adjustment: "Use a minus sign for stock taken away.",
+};
+
+const noteHint: Partial<Record<MovementKind, string>> = {
+  return: "Why it came back, e.g. unsold at closing.",
+  damage: "What happened, e.g. cracked while unloading.",
+  adjustment: "Why the stock changed, e.g. miscounted delivery.",
+};
 
 export default function Stock() {
   const { canFor } = useAuth();
@@ -46,7 +60,7 @@ export default function Stock() {
         )}
       </header>
 
-      {recording && <RecordForm locations={recordable} defaultLocation={locationId} onClose={() => setRecording(false)} />}
+      {recording && <RecordForm locations={recordable} destinations={open} defaultLocation={locationId} onClose={() => setRecording(false)} />}
 
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
         <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">On hand</h2>
@@ -109,7 +123,14 @@ export default function Stock() {
                       <td className="px-3 py-2">
                         <Badge tone={kindTone[r.kind]}>{movementLabel[r.kind]}</Badge>
                       </td>
-                      <td className="px-3 py-2">{r.location_name}</td>
+                      <td className="px-3 py-2">
+                        {r.location_name}
+                        {r.other_location_name && (
+                          <span className="block text-xs text-stone-500">
+                            {r.qty < 0 ? "to" : "from"} {r.other_location_name}
+                          </span>
+                        )}
+                      </td>
                       <td className="px-3 py-2">{r.product_name}</td>
                       <td className={`num px-3 py-2 text-right font-medium ${r.qty < 0 ? "text-red-700" : "text-emerald-700"}`}>
                         {r.qty > 0 ? "+" : "−"}
@@ -136,12 +157,23 @@ export default function Stock() {
 
 type Line = { productId: string; qty: string };
 
-function RecordForm({ locations, defaultLocation, onClose }: { locations: LocationRow[]; defaultLocation: string; onClose: () => void }) {
+function RecordForm({
+  locations,
+  destinations,
+  defaultLocation,
+  onClose,
+}: {
+  locations: LocationRow[];
+  destinations: LocationRow[];
+  defaultLocation: string;
+  onClose: () => void;
+}) {
   const { canFor } = useAuth();
   const products = useProducts();
   const record = useRecordStock();
   const [locationId, setLocationId] = useState(locations.some((l) => l.id === defaultLocation) ? defaultLocation : "");
   const [picked, setKind] = useState<MovementKind>("receipt");
+  const [toId, setToId] = useState("");
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "" }]);
@@ -151,6 +183,8 @@ function RecordForm({ locations, defaultLocation, onClose }: { locations: Locati
     !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
   );
   const kind = kinds.includes(picked) ? picked : kinds[0];
+  const moves = movesStock(kind);
+  const noteRequired = kind in noteHint;
   const activeProducts = (products.data ?? []).filter((p) => p.is_active);
   const setLine = (i: number, patch: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
@@ -162,6 +196,7 @@ function RecordForm({ locations, defaultLocation, onClose }: { locations: Locati
       occurredOn: date,
       lines: lines.map((l) => ({ product_id: l.productId, qty: Number(l.qty) })),
       note: blankToNull(note),
+      toLocationId: moves ? toId : null,
     });
     onClose();
   }
@@ -169,8 +204,17 @@ function RecordForm({ locations, defaultLocation, onClose }: { locations: Locati
   return (
     <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} className="space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-semibold">Record stock</h2>
-      <div className="grid gap-3 md:grid-cols-3">
-        <Field label="Location" required>
+      <div className={`grid gap-3 ${moves ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
+        <Field label="Type" required hint={kindHint[kind]}>
+          <Select value={kind} onChange={(e) => setKind(e.target.value as MovementKind)}>
+            {kinds.map((k) => (
+              <option key={k} value={k}>
+                {movementLabel[k]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={moves ? "From" : "Location"} required>
           <Select required value={locationId} onChange={(e) => setLocationId(e.target.value)}>
             <option value="">Choose a location</option>
             {locations.map((l) => (
@@ -180,19 +224,20 @@ function RecordForm({ locations, defaultLocation, onClose }: { locations: Locati
             ))}
           </Select>
         </Field>
-        <Field
-          label="Type"
-          required
-          hint={kind === "opening" ? "First count of a product at this location." : kind === "adjustment" ? "Use a minus sign for stock taken away." : undefined}
-        >
-          <Select value={kind} onChange={(e) => setKind(e.target.value as MovementKind)}>
-            {kinds.map((k) => (
-              <option key={k} value={k}>
-                {movementLabel[k]}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        {moves && (
+          <Field label="To" required>
+            <Select required value={toId} onChange={(e) => setToId(e.target.value)}>
+              <option value="">Choose a location</option>
+              {destinations
+                .filter((l) => l.id !== locationId)
+                .map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} ({l.branch_name})
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Date" required>
           <Input required type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
@@ -232,8 +277,8 @@ function RecordForm({ locations, defaultLocation, onClose }: { locations: Locati
         </Button>
       </fieldset>
 
-      <Field label="Note" required={kind === "adjustment"} hint={kind === "adjustment" ? "Why the stock changed, e.g. cracked while unloading." : undefined}>
-        <Input required={kind === "adjustment"} value={note} onChange={(e) => setNote(e.target.value)} />
+      <Field label="Note" required={noteRequired} hint={noteHint[kind]}>
+        <Input required={noteRequired} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       {record.error && <ErrorNote error={record.error} />}
       <div className="flex items-center justify-end gap-3">
