@@ -1,4 +1,4 @@
-import { Boxes, Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, ScrollText, Store, Truck, Users } from "lucide-react";
+import { Boxes, Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, ScrollText, Store, Truck, Users, Wallet } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -45,6 +45,7 @@ export default function Layout() {
     { to: "/products", label: "Products & prices", icon: Package, ready: true, visible: true },
     { to: "/stock", label: "Stock", icon: Boxes, ready: true, visible: can("stock.view") },
     { to: "/vendors", label: "Vendors & kiosks", icon: Store, ready: true, visible: can("vendor.manage") },
+    { to: "/collections", label: "Collections", icon: Wallet, ready: true, visible: can("remittance.view") },
     { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true, visible: canGlobally("supplier.view") || canGlobally("supplier.manage") },
     {
       to: "/setup",

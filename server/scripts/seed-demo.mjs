@@ -421,15 +421,15 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Valencia staff, attendance, stock, counts, issue stock to vendors"],
+  branch_manager: [D, "Valencia staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Stock (view)"],
   procurement_supervisor: [D, "Suppliers"],
   warehouse_supervisor: [D, "Stock: record, transfer, adjust, count"],
-  head_of_vendors: [D, "Vendors & kiosks: daily reports, selling areas"],
-  finance_supervisor: [D, "Stock and suppliers (view)"],
-  finance_staff: [D, "Stock and suppliers (view)"],
+  head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
+  finance_supervisor: [D, "Collections: record money received, see what's short"],
+  finance_staff: [D, "Collections: record money received, see what's short"],
   production_staff: [P, "Clock in/out, tasks"],
   cooking_staff: [P, "Clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
@@ -541,6 +541,20 @@ must(
   "kiosk report",
 );
 console.log("✓ Daily report: Kalilangan kiosk sent today's (Mario Castro's left to send from the phone)");
+
+// ---- 17. Collection: finance receives the kiosk's money (₱64 short of accounted) ---
+const finance = await signedIn(loginFor("finance_staff"));
+const kioskReport = must(
+  await admin.schema("core").from("vendor_reports").select("id").eq("location_id", loc["Kalilangan public market kiosk"]).single(),
+  "kiosk report id",
+);
+must(
+  await finance.schema("core").rpc("record_collection", {
+    p_report_id: kioskReport.id, p_cash: 520, p_gcash: 60, p_received_on: manilaDay(0), p_note: "Counted at the Kalilangan store",
+  }),
+  "kiosk collection",
+);
+console.log("✓ Collection: ₱580 received from the Kalilangan kiosk (₱64 short)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

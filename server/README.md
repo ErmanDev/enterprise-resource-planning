@@ -32,6 +32,7 @@ tests/
   stock_counts_smoke.sql          physical counts, discrepancies, day summary per location (rolled back)
   vendors_kiosks_smoke.sql        vendor and kiosk records; vendors and attendants see only their own stock (rolled back)
   vendor_reports_smoke.sql        vendor daily report, accounted sales, resend after a dropped connection (rolled back)
+  collections_smoke.sql           expected vs actual collections, short/over/settled, vendor performance (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -91,6 +92,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_tr
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_counts_smoke.sql         # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/vendors_kiosks_smoke.sql       # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/vendor_reports_smoke.sql       # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/collections_smoke.sql          # after seed:demo
 ```
 
 ## Deploying to the cloud project

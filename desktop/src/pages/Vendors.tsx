@@ -5,6 +5,7 @@ import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
 import { DailyReports } from "../components/vendors/DailyReports";
+import { Performance } from "../components/vendors/Performance";
 import { useAuth } from "../lib/auth";
 import { formatInt } from "../lib/format";
 import { useLocations, useVendorsWithoutLocation, type LocationRow } from "../lib/setup";
@@ -69,6 +70,7 @@ export default function Vendors() {
         {() => (
           <>
             {tab === "reports" && <DailyReports outlets={outlets} />}
+            {tab === "performance" && <Performance outlets={outlets} />}
             {tab === "vendors" && list("vendor")}
             {tab === "kiosks" && list("kiosk")}
           </>
@@ -80,6 +82,7 @@ export default function Vendors() {
 
 const vendorTabs = [
   { key: "reports", label: "Daily reports" },
+  { key: "performance", label: "Performance" },
   { key: "vendors", label: "Vendors" },
   { key: "kiosks", label: "Kiosks" },
 ];
