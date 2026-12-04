@@ -11,6 +11,6 @@
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.120.0",
-    "supabase": "^3.4.0"
+    "supabase": "^3.5.0"
   }
 }

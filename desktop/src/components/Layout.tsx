@@ -48,7 +48,7 @@ export default function Layout() {
       label: "Branches & setup",
       icon: Building2,
       ready: true,
-      visible: can("core.config.manage") || can("hr.role.manage"),
+      visible: can("core.config.manage") || can("hr.role.manage") || can("inventory.location.manage"),
     },
   ];
 

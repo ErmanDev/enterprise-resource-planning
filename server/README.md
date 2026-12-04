@@ -25,6 +25,7 @@ scripts/
 tests/
   hr_workflow_smoke.sql           HR / approval / role-lock checks (rolled back)
   products_smoke.sql              products, price history and price permissions (rolled back)
+  inventory_locations_smoke.sql   stock locations, vendor rules and branch permissions (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -62,7 +63,7 @@ Requires Docker Desktop running.
 ```powershell
 npx supabase start          # local Postgres + Auth + API + Edge Functions
 npx supabase db reset       # re-applies migrations + seed.sql
-pnpm seed:demo              # demo logins -> .demo-credentials.txt (git-ignored)
+pnpm seed:demo              # one login per role -> demo-credentials.md (git-ignored)
 ```
 
 Create the first CEO in production (SQL editor, after creating the CEO's login in Auth):
@@ -77,6 +78,7 @@ Tests:
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/hr_workflow_smoke.sql   # fresh DB
 node tests/staff_login_test.mjs                                                                 # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/products_smoke.sql       # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/inventory_locations_smoke.sql  # after seed:demo
 ```
 
 ## Deploying to the cloud project
