@@ -1,6 +1,7 @@
-import { Boxes, Plus, X } from "lucide-react";
+import { Boxes, ClipboardCheck, Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
+import { CountForm, CountsList, DaySummary } from "../components/stock/Counts";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, timeAgo, todayIso } from "../lib/format";
@@ -8,7 +9,7 @@ import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
 import { HISTORY_LIMIT, movementLabel, movesStock, useOnHand, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
-const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber" } as const;
+const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber" } as const;
 
 const kindHint: Partial<Record<MovementKind, string>> = {
   opening: "First count of a product at this location.",
@@ -29,12 +30,15 @@ export default function Stock() {
   const locations = useLocations();
   const [locationId, setLocationId] = useState("");
   const [recording, setRecording] = useState(false);
+  const [counting, setCounting] = useState(false);
   const onHand = useOnHand(locationId);
   const history = useStockHistory(locationId);
 
   const open = (locations.data ?? []).filter((l) => l.is_active);
   const viewable = open.filter((l) => canFor("stock.view", l.branch_id));
   const recordable = open.filter((l) => canFor("stock.record", l.branch_id) || canFor("stock.adjust", l.branch_id));
+  const countable = open.filter((l) => canFor("stock.count", l.branch_id));
+  const busy = recording || counting;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-6">
@@ -53,7 +57,12 @@ export default function Stock() {
             </option>
           ))}
         </Select>
-        {recordable.length > 0 && !recording && (
+        {countable.length > 0 && !busy && (
+          <Button onClick={() => setCounting(true)}>
+            <ClipboardCheck className="size-4" /> Count stock
+          </Button>
+        )}
+        {recordable.length > 0 && !busy && (
           <Button variant="primary" onClick={() => setRecording(true)}>
             <Plus className="size-4" /> Record stock
           </Button>
@@ -61,6 +70,7 @@ export default function Stock() {
       </header>
 
       {recording && <RecordForm locations={recordable} destinations={open} defaultLocation={locationId} onClose={() => setRecording(false)} />}
+      {counting && <CountForm locations={countable} defaultLocation={locationId} onClose={() => setCounting(false)} />}
 
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
         <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">On hand</h2>
@@ -96,6 +106,10 @@ export default function Stock() {
           )}
         </QueryState>
       </section>
+
+      {locationId && <DaySummary locationId={locationId} />}
+
+      <CountsList locationId={locationId} />
 
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
         <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">History</h2>
@@ -180,7 +194,7 @@ function RecordForm({
 
   const branchId = locations.find((l) => l.id === locationId)?.branch_id ?? null;
   const kinds = (Object.keys(movementLabel) as MovementKind[]).filter((k) =>
-    !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
+    k === "count" ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
   );
   const kind = kinds.includes(picked) ? picked : kinds[0];
   const moves = movesStock(kind);

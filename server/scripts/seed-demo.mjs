@@ -473,6 +473,15 @@ await stock(bm, "damage", "Valencia store", 0, [["Cooked balut", 3]], "Cracked w
 await stock(bm, "return", "Valencia store", 0, [["Penoy", 10]], "Unsold at closing", "Main warehouse");
 await stock(warehouse, "adjustment", "Main warehouse", 0, [["Raw balut", -2]], "Recount: two fewer than the opening count");
 console.log("✓ Stock: 4 opening counts, 1 receipt, 1 transfer, 1 damage, 1 return, 1 adjustment");
+must(
+  await bm.schema("core").rpc("record_count", {
+    p_location_id: loc["Valencia store"],
+    p_lines: [{ product_id: prd["Cooked balut"], counted: 185 }, { product_id: prd["Penoy"], counted: 30 }],
+    p_note: "End-of-day count",
+  }),
+  "count Valencia store",
+);
+console.log("✓ Stock: 1 physical count (Valencia store, 2 cooked balut short)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

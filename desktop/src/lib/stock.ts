@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment";
+export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count";
 
 export const movementLabel: Record<MovementKind, string> = {
   opening: "Opening stock",
@@ -10,6 +10,7 @@ export const movementLabel: Record<MovementKind, string> = {
   return: "Return",
   damage: "Damaged",
   adjustment: "Adjustment",
+  count: "Count",
 };
 
 /** Kinds that send stock from one location to another. */
@@ -87,3 +88,66 @@ export const useRecordStock = () => {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }),
   });
 };
+
+export interface Discrepancy {
+  product: string;
+  expected: number;
+  counted: number;
+  difference: number;
+}
+
+export interface CountRow {
+  id: string;
+  ref_no: string;
+  location_id: string;
+  location_name: string;
+  branch_name: string;
+  counted_on: string;
+  note: string | null;
+  counted_by: string | null;
+  products: number;
+  discrepancies: Discrepancy[];
+}
+
+export const COUNTS_LIMIT = 20;
+
+export const useCounts = (locationId: string) =>
+  useQuery({
+    queryKey: ["stock", "counts", locationId],
+    queryFn: async () => {
+      let q = core().from("v_stock_counts").select("*").order("created_at", { ascending: false }).limit(COUNTS_LIMIT);
+      if (locationId) q = q.eq("location_id", locationId);
+      return unwrap<CountRow[]>(await q);
+    },
+  });
+
+export const useRecordCount = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { locationId: string; lines: { product_id: string; counted: number }[]; note: string | null }) =>
+      unwrap<CountRow>(await core().rpc("record_count", { p_location_id: v.locationId, p_lines: v.lines, p_note: v.note })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }),
+  });
+};
+
+export interface DayRow {
+  product_id: string;
+  product_name: string;
+  unit: string;
+  start_qty: number;
+  received: number;
+  moved_in: number;
+  moved_out: number;
+  damaged: number;
+  adjusted: number;
+  count_fix: number;
+  end_qty: number;
+}
+
+/** One location's day per product: start, what changed, end. */
+export const useDaySummary = (locationId: string, day: string) =>
+  useQuery({
+    queryKey: ["stock", "day", locationId, day],
+    enabled: !!locationId && !!day,
+    queryFn: async () => unwrap<DayRow[]>(await core().rpc("stock_day_summary", { p_location_id: locationId, p_day: day })),
+  });
