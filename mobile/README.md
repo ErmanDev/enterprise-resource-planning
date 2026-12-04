@@ -2,21 +2,27 @@
 
 Field app for vendors, drivers and branch staff. React Native (Expo) + TypeScript.
 
-## First features (CEO + HR)
+## What it does now
 
-- Sign in
-- CEO on the go: approve / reject pending HR requests
-- Employee self-service: my profile, my documents and their expiry, who viewed my restricted data
+One screen behind sign-in, for every staff member:
 
-Vendor reporting, stock and remittance screens come in the next phase.
+- Sign in with the EMP number (or email) and password; a temporary password from HR must be changed first
+- **My shift**: clock in / clock out (the time comes from the server, Manila time)
+- **My tasks**: open tasks assigned to me, with Start and Done
+
+Signing out, or another person signing in on the same phone, starts from empty screens.
+
+Next: CEO/manager approvals on the go, then vendor stock and remittance (waiting on management's inputs).
 
 ## Run
 
 ```powershell
 pnpm install
 copy .env.example .env.local   # then fill in the Supabase URL and anon key
-npx expo start
+npx expo start          # or: npx expo start --web  (browser preview)
 ```
+
+Tests: `node --test src/lib/time.test.mjs`
 
 Add packages with `npx expo install <package>` so versions match the Expo SDK.
 See `AGENTS.md` for Expo-specific notes.

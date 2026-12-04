@@ -1,0 +1,192 @@
+import { useCallback, useEffect, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useAuth } from "../lib/auth";
+import { hr } from "../lib/supabase";
+import { clockTime, shortDate, todayManila } from "../lib/time";
+import { Button, Card, color, ErrorText } from "../ui";
+
+type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
+const attendanceLabel: Record<AttendanceStatus, string> = {
+  present: "Present",
+  late: "Late",
+  half_day: "Half day",
+  absent: "Absent",
+  on_leave: "On leave",
+  day_off: "Day off",
+};
+
+interface AttendanceRow {
+  id: string;
+  work_date: string;
+  status: AttendanceStatus;
+  time_in: string | null;
+  time_out: string | null;
+  source: "self" | "manager";
+  recorded_by_name: string | null;
+}
+
+interface TaskRow {
+  id: string;
+  ref_no: string;
+  title: string;
+  status: "todo" | "in_progress";
+  priority: "low" | "normal" | "high" | "urgent";
+  due_on: string | null;
+  overdue: boolean;
+  assigned_by_name: string | null;
+}
+
+/** Everything a staff member does on the phone: clock in/out and work through their open tasks. */
+export default function Home() {
+  const { profile, signOut } = useAuth();
+  const me = profile?.employee_id;
+  const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
+  const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!me) return;
+    const [a, t] = await Promise.all([
+      // Two rows: an open night shift can belong to yesterday's date.
+      hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
+      hr()
+        .from("v_tasks")
+        .select("id,ref_no,title,status,priority,due_on,overdue,assigned_by_name")
+        .eq("assigned_to", me)
+        .in("status", ["todo", "in_progress"])
+        .order("due_on", { ascending: true, nullsFirst: false })
+        .limit(50),
+    ]);
+    const err = a.error ?? t.error;
+    setError(err ? err.message : null);
+    if (!a.error) setAttendance(a.data as AttendanceRow[]);
+    if (!t.error) setTasks(t.data as TaskRow[]);
+    setLoading(false);
+  }, [me]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() only sets state after its await
+    void load();
+  }, [load]);
+
+  /** Runs one server action, then reloads; the server's message is shown as-is if it refuses. */
+  async function act(key: string, call: () => PromiseLike<{ error: { message: string } | null }>) {
+    setBusy(key);
+    const { error: err } = await call();
+    if (err) setError(err.message);
+    await load();
+    if (err) setError(err.message);
+    setBusy(null);
+  }
+
+  if (!profile) {
+    return (
+      <SafeAreaView style={[s.page, s.center]}>
+        <Text style={s.muted}>{"Couldn't load your employee record. Check your connection and reopen the app, or ask HR if this keeps happening."}</Text>
+        <Button label="Sign out" onPress={() => void signOut()} />
+      </SafeAreaView>
+    );
+  }
+
+  const open = attendance.find((r) => r.time_in && !r.time_out);
+  const today = attendance.find((r) => r.work_date === todayManila());
+
+  return (
+    <SafeAreaView style={s.page} edges={["top", "left", "right"]}>
+      <ScrollView contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => void load()} />}>
+        <View style={s.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.name} accessibilityRole="header">
+              {profile.first_name} {profile.last_name}
+            </Text>
+            <Text style={s.muted}>
+              {profile.position_title}
+              {profile.branch_name ? ` · ${profile.branch_name}` : ""}
+            </Text>
+          </View>
+          <Button label="Sign out" onPress={() => void signOut()} />
+        </View>
+
+        {error && <ErrorText>{error}</ErrorText>}
+
+        <Card title="My shift">
+          {loading ? (
+            <Text style={s.muted}>Loading…</Text>
+          ) : open ? (
+            <>
+              <Text style={s.body16}>
+                Clocked in at <Text style={s.strong}>{clockTime(open.time_in)}</Text> · {attendanceLabel[open.status]}
+              </Text>
+              <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", () => hr().rpc("clock_out", { p_note: null }))} />
+            </>
+          ) : today ? (
+            <Text style={s.body16}>
+              Today: <Text style={s.strong}>{attendanceLabel[today.status]}</Text>
+              {today.time_in ? ` · ${clockTime(today.time_in)} – ${clockTime(today.time_out)}` : ""}
+              {today.source === "manager" ? `\nRecorded by ${today.recorded_by_name ?? "a manager"}` : ""}
+            </Text>
+          ) : (
+            <>
+              <Text style={s.muted}>{"You haven't clocked in today. The time comes from the server, in Manila time."}</Text>
+              <Button label="Clock in" variant="primary" busy={busy === "in"} disabled={busy !== null} onPress={() => void act("in", () => hr().rpc("clock_in", { p_note: null }))} />
+            </>
+          )}
+        </Card>
+
+        <Card title={`My tasks${tasks.length ? ` (${tasks.length})` : ""}`}>
+          {loading ? (
+            <Text style={s.muted}>Loading…</Text>
+          ) : tasks.length === 0 ? (
+            <Text style={s.muted}>Nothing open. Nice work.</Text>
+          ) : (
+            tasks.map((t) => (
+              <View key={t.id} style={s.task}>
+                <Text style={s.taskTitle}>{t.title}</Text>
+                <Text style={[s.small, t.overdue && s.overdue]}>
+                  {[
+                    t.status === "in_progress" ? "In progress" : "To do",
+                    t.priority === "high" || t.priority === "urgent" ? (t.priority === "urgent" ? "Urgent" : "High") : null,
+                    t.due_on ? `${t.overdue ? "Overdue · due" : "Due"} ${shortDate(t.due_on)}` : null,
+                    t.assigned_by_name ? `From ${t.assigned_by_name}` : null,
+                    t.ref_no,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+                <View style={s.actions}>
+                  {t.status === "todo" && (
+                    <View style={{ flex: 1 }}>
+                      <Button label="Start" busy={busy === `start:${t.id}`} disabled={busy !== null} onPress={() => void act(`start:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "in_progress" }))} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Button label="Done" variant="success" busy={busy === `done:${t.id}`} disabled={busy !== null} onPress={() => void act(`done:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "done" }))} />
+                  </View>
+                </View>
+              </View>
+            ))
+          )}
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.page },
+  center: { justifyContent: "center", alignItems: "center", padding: 24, gap: 16 },
+  body: { padding: 16, gap: 16 },
+  header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  name: { fontSize: 20, fontWeight: "700", color: color.text },
+  muted: { fontSize: 15, color: color.muted },
+  body16: { fontSize: 16, color: color.text, lineHeight: 24 },
+  strong: { fontWeight: "700" },
+  task: { gap: 6, paddingTop: 12, borderTopWidth: 1, borderTopColor: color.line },
+  taskTitle: { fontSize: 16, fontWeight: "600", color: color.text },
+  small: { fontSize: 13, color: color.muted },
+  overdue: { color: color.danger, fontWeight: "600" },
+  actions: { flexDirection: "row", gap: 8, marginTop: 4 },
+});
