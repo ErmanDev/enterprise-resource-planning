@@ -33,3 +33,13 @@ input::placeholder,
 textarea::placeholder {
   color: var(--color-stone-500);
 }
+
+/* Printing (statements): the page grows instead of scrolling inside <main>. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    background: white;
+  }
+}

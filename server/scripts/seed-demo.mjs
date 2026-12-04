@@ -428,7 +428,7 @@ const useFor = {
   procurement_supervisor: [D, "Suppliers"],
   warehouse_supervisor: [D, "Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
-  finance_supervisor: [D, "Collections: record money received, see what's short"],
+  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
   finance_staff: [D, "Collections: record money received, see what's short"],
   production_staff: [P, "Clock in/out, tasks"],
   cooking_staff: [P, "Clock in/out, tasks"],
