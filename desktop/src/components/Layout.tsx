@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, ScrollText, Users } from "lucide-react";
+import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, ScrollText, Truck, Users } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -14,7 +14,7 @@ interface NavItem {
 }
 
 export default function Layout() {
-  const { profile, signOut, can } = useAuth();
+  const { profile, signOut, can, canGlobally } = useAuth();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -43,6 +43,7 @@ export default function Layout() {
     { to: "/attendance", label: "Attendance", icon: CalendarCheck, ready: true, visible: true },
     { to: "/decisions", label: "Decisions", icon: ScrollText, ready: true, visible: true },
     { to: "/products", label: "Products & prices", icon: Package, ready: true, visible: true },
+    { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true, visible: canGlobally("supplier.view") || canGlobally("supplier.manage") },
     {
       to: "/setup",
       label: "Branches & setup",

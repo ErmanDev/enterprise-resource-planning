@@ -17,6 +17,7 @@ import Login from "./pages/Login";
 import MyAccount from "./pages/MyAccount";
 import ProductDetail from "./pages/ProductDetail";
 import Products from "./pages/Products";
+import Suppliers from "./pages/Suppliers";
 import Setup from "./pages/Setup";
 import TaskDetail from "./pages/TaskDetail";
 import Tasks from "./pages/Tasks";
@@ -49,6 +50,7 @@ export default function App() {
         <Route path="attendance" element={<Attendance />} />
         <Route path="products" element={<Products />} />
         <Route path="products/:id" element={<ProductDetail />} />
+        <Route path="suppliers" element={<Suppliers />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -26,6 +26,7 @@ tests/
   hr_workflow_smoke.sql           HR / approval / role-lock checks (rolled back)
   products_smoke.sql              products, price history and price permissions (rolled back)
   inventory_locations_smoke.sql   stock locations, vendor rules and branch permissions (rolled back)
+  suppliers_smoke.sql             supplier records and who can see or change them (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -79,6 +80,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/hr_workf
 node tests/staff_login_test.mjs                                                                 # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/products_smoke.sql       # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/inventory_locations_smoke.sql  # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/suppliers_smoke.sql            # after seed:demo
 ```
 
 ## Deploying to the cloud project
