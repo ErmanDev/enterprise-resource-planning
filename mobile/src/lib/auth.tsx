@@ -27,6 +27,8 @@ interface AuthState {
   session: Session | null;
   /** undefined while loading; null when it couldn't be loaded or the login has no employee record. */
   profile: Profile | null | undefined;
+  /** Holds hr.request.approve company-wide (same rule as the desktop approvals card). */
+  canApprove: boolean;
   /** True after HR created or reset the login: the person must choose their own password. */
   mustChangePassword: boolean;
   signIn: (loginId: string, password: string) => Promise<string | null>;
@@ -40,14 +42,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  const [canApprove, setCanApprove] = useState(false);
 
   useEffect(() => {
     let active = true;
     const loadProfile = async (s: Session | null) => {
+      setCanApprove(false);
       if (!s) return setProfile(null);
       setProfile(undefined); // never show the previous person's name while the new one loads
-      const { data } = await hr().rpc("my_profile");
-      if (active) setProfile(((data as Profile[] | null) ?? [])[0] ?? null);
+      const [p, perms] = await Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions")]);
+      if (!active) return;
+      setCanApprove(((perms.data as { permission_code: string; branch_id: string | null }[] | null) ?? []).some((x) => x.permission_code === "hr.request.approve" && x.branch_id === null));
+      setProfile(((p.data as Profile[] | null) ?? [])[0] ?? null);
     };
     supabase.auth.getSession().then(async ({ data }) => {
       setSession(data.session);
@@ -70,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       session,
       profile,
+      canApprove,
       mustChangePassword: session?.user.user_metadata?.must_change_password === true,
       signIn: async (loginId, password) => {
         const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(loginId), password });
@@ -82,7 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // "local" = only this phone; the default would also sign the person out on the office PC.
       signOut: async () => void (await supabase.auth.signOut({ scope: "local" })),
     }),
-    [loading, session, profile],
+    [loading, session, profile, canApprove],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

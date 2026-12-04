@@ -8,6 +8,7 @@ export const color = {
   brandSoft: "#fffaeb",
   success: "#047857",
   danger: "#b91c1c",
+  dangerSolid: "#dc2626",
   text: "#1c1917",
   muted: "#57534e",
   border: "#d6d3d1",
@@ -16,7 +17,7 @@ export const color = {
   white: "#ffffff",
 };
 
-type Variant = "primary" | "secondary" | "success";
+type Variant = "primary" | "secondary" | "success" | "danger";
 
 export function Button({
   label,
@@ -41,7 +42,7 @@ export function Button({
       onPress={onPress}
       style={({ pressed }) => [
         s.button,
-        solid ? { backgroundColor: variant === "success" ? color.success : color.brand } : s.secondary,
+        solid ? { backgroundColor: { primary: color.brand, success: color.success, danger: color.dangerSolid }[variant] } : s.secondary,
         (pressed || off) && { opacity: off ? 0.6 : 0.85 },
       ]}
     >

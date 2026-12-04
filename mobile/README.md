@@ -9,10 +9,11 @@ One screen behind sign-in, for every staff member:
 - Sign in with the EMP number (or email) and password; a temporary password from HR must be changed first
 - **My shift**: clock in / clock out (the time comes from the server, Manila time)
 - **My tasks**: open tasks assigned to me, with Start and Done
+- **Waiting for your approval** (company-wide approvers, e.g. the CEO): approve, or reject with a reason; requests about yourself need another approver
 
 Signing out, or another person signing in on the same phone, starts from empty screens.
 
-Next: CEO/manager approvals on the go, then vendor stock and remittance (waiting on management's inputs).
+Next: vendor stock and remittance (waiting on management's inputs).
 
 ## Run
 
