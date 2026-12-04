@@ -483,6 +483,27 @@ must(
 );
 console.log("✓ Stock: 1 physical count (Valencia store, 2 cooked balut short)");
 
+// ---- 15. Vendors and kiosks: records by the head of vendors, morning stock issued ---
+const staffId = async (code) =>
+  must(await admin.schema("hr").from("employees").select("id").eq("email", loginFor(code)).single(), code).id;
+const mario = must(
+  await bm.schema("core").from("inventory_locations")
+    .insert({ name: "Mario Castro (vendor)", kind: "vendor", branch_id: branch.Valencia, employee_id: await staffId("vendor") })
+    .select("id").single(),
+  "Mario's location",
+);
+loc["Mario Castro (vendor)"] = mario.id;
+const headOfVendors = await signedIn(loginFor("head_of_vendors"));
+const outlet = async (where, area, attendant = null) =>
+  must(await headOfVendors.schema("core").rpc("update_outlet", { p_location_id: loc[where], p_area: area, p_attendant_id: attendant }), `outlet ${where}`);
+await outlet("Ana Lopez (vendor)", "Poblacion, along the national highway");
+await outlet("Mario Castro (vendor)", "Valencia public plaza, evenings");
+await outlet("Kalilangan public market kiosk", "Public market, stall 12", await staffId("kiosk_attendant"));
+await stock(bm, "transfer", "Valencia store", 0, [["Cooked balut", 50], ["Penoy", 10]], null, "Mario Castro (vendor)");
+await stock(bm, "transfer", "Valencia store", 0, [["Cooked balut", 40]], null, "Ana Lopez (vendor)");
+await stock(ceo, "transfer", "Kalilangan store", 0, [["Cooked balut", 30], ["Penoy", 10]], null, "Kalilangan public market kiosk");
+console.log("✓ Vendors & kiosks: 2 vendors and 1 kiosk with selling areas, morning stock issued to each");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, "demo-credentials.md"),

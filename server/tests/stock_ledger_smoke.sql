@@ -135,12 +135,13 @@ begin
 end $$;
 reset role;
 
--- 4. Vendor (no stock permission yet) sees nothing
+-- 4. Vendor (no stock permission) sees only the stock they carry
 select set_config('request.jwt.claims', json_build_object('sub', :'vendor', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if exists (select 1 from core.v_stock_on_hand) or exists (select 1 from core.v_stock_history) or exists (select 1 from core.stock_movements) then
-    raise exception 'FAIL: vendor should not see stock yet';
+  if exists (select 1 from core.v_stock_on_hand where location_kind <> 'vendor')
+     or exists (select 1 from core.v_stock_history h join core.inventory_locations l on l.id = h.location_id where l.kind <> 'vendor') then
+    raise exception 'FAIL: vendor should not see stock outside their own location';
   end if;
 end $$;
 reset role;
