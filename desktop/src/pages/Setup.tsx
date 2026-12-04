@@ -2,6 +2,7 @@ import { Building2 } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router";
 import BranchesTab from "../components/setup/BranchesTab";
 import DepartmentsTab from "../components/setup/DepartmentsTab";
+import LocationsTab from "../components/setup/LocationsTab";
 import RolesTab from "../components/setup/RolesTab";
 import { useAuth } from "../lib/auth";
 
@@ -12,6 +13,7 @@ export default function Setup() {
   const tabs = [
     { key: "branches", label: "Branches", show: can("core.config.manage") },
     { key: "departments", label: "Departments", show: can("core.config.manage") },
+    { key: "locations", label: "Stock locations", show: can("inventory.location.manage") },
     { key: "roles", label: "Roles & permissions", show: can("hr.role.manage") },
   ].filter((t) => t.show);
 
@@ -24,7 +26,7 @@ export default function Setup() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Building2 className="size-6 text-stone-500" /> Branches & setup
         </h1>
-        <p className="text-sm text-stone-500">How the business is organized: branches, departments and who can do what.</p>
+        <p className="text-sm text-stone-500">How the business is organized: branches, departments, stock locations and who can do what.</p>
       </header>
 
       <nav className="flex gap-1 border-b border-stone-200">
@@ -45,6 +47,7 @@ export default function Setup() {
       <div>
         {tab === "branches" && <BranchesTab />}
         {tab === "departments" && <DepartmentsTab />}
+        {tab === "locations" && <LocationsTab />}
         {tab === "roles" && <RolesTab />}
       </div>
     </div>

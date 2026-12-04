@@ -4,6 +4,7 @@ import { core, hr } from "./supabase";
 function unwrap<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
   if (res.error) {
     // Friendlier text for the unique constraints on names and codes.
+    if (res.error.message.includes("one_per_vendor")) throw new Error("This vendor already has an open location. Close that one first.");
     if (res.error.code === "23505") throw new Error("That name or code is already used.");
     throw new Error(res.error.message);
   }
@@ -209,3 +210,59 @@ export const toCode = (name: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
     .slice(0, 40);
+
+// ---- Stock locations ---------------------------------------------------------
+export type LocationKind = "warehouse" | "production" | "cooking" | "branch_store" | "kiosk" | "vendor" | "wholesale";
+
+export const locationKindLabel: Record<LocationKind, string> = {
+  warehouse: "Warehouse",
+  production: "Production area",
+  cooking: "Cooking area",
+  wholesale: "Wholesale stock",
+  branch_store: "Branch store",
+  kiosk: "Kiosk",
+  vendor: "Vendor",
+};
+/** Kinds that always belong to a branch; the others may be central. */
+export const branchKinds: LocationKind[] = ["branch_store", "kiosk", "vendor"];
+
+export interface LocationRow {
+  id: string;
+  ref_no: string;
+  name: string;
+  kind: LocationKind;
+  branch_id: string | null;
+  branch_name: string;
+  employee_id: string | null;
+  vendor_name: string | null;
+  is_active: boolean;
+}
+
+export const useLocations = () =>
+  useQuery({
+    queryKey: ["setup", "locations"],
+    queryFn: async () =>
+      unwrap<LocationRow[]>(
+        await core().from("v_inventory_locations").select("*").order("is_active", { ascending: false }).order("branch_name").order("name"),
+      ),
+  });
+
+export const useVendorsWithoutLocation = () =>
+  useQuery({
+    queryKey: ["setup", "vendors-without-location"],
+    queryFn: async () =>
+      unwrap<{ id: string; full_name: string; branch_id: string }[]>(
+        await core().from("v_vendors_without_location").select("*").order("full_name"),
+      ),
+  });
+
+export const useAddLocation = () =>
+  useSetupMutation(async (a: { name: string; kind: LocationKind; branch_id: string | null; employee_id: string | null }) =>
+    unwrap(await core().from("inventory_locations").insert(a).select("id").single()),
+  );
+
+export const useUpdateLocation = () =>
+  useSetupMutation(async (a: { id: string; name?: string; is_active?: boolean }) => {
+    const { id, ...values } = a;
+    return unwrap(await core().from("inventory_locations").update(values).eq("id", id).select("id").single());
+  });

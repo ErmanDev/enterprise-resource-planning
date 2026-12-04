@@ -9,7 +9,7 @@ const pick = (k) => env.match(new RegExp(`${k}="([^"]+)"`))[1];
 const API = pick("API_URL");
 const KEY = pick("PUBLISHABLE_KEY");
 if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(API)) throw new Error("local stack only");
-const PASSWORD = readFileSync(new URL("../.demo-credentials.txt", import.meta.url), "utf8").match(/Password:\s+(\S+)/)[1];
+const PASSWORD = readFileSync(new URL("../demo-credentials.md", import.meta.url), "utf8").match(/Password[^`]*`([^`]+)`/)[1];
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 
 let failures = 0;

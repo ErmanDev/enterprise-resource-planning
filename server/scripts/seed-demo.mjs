@@ -5,7 +5,7 @@
 //   npx supabase db reset      # start clean
 //   pnpm seed:demo
 //
-// Logins are written to server/.demo-credentials.txt (git-ignored).
+// Logins are written to server/demo-credentials.md (git-ignored).
 // Set DEMO_PASSWORD to choose the password; otherwise one is generated.
 
 import { createClient } from "@supabase/supabase-js";
@@ -373,17 +373,84 @@ for (const [id, channel, price, offset, branchId, note] of prices) {
 }
 console.log("✓ 4 products, 7 prices (1 Valencia price, 1 scheduled change)");
 
+// ---- 11. Stock locations (central by the CEO, Valencia's own by its manager) -------
+must(
+  await ceo.schema("core").from("inventory_locations").insert([
+    { name: "Main warehouse", kind: "warehouse" },
+    { name: "Production area", kind: "production" },
+    { name: "Cooking area", kind: "cooking" },
+    { name: "Wholesale stock", kind: "wholesale" },
+    { name: "Kalilangan store", kind: "branch_store", branch_id: branch.Kalilangan },
+    { name: "Kibawe store", kind: "branch_store", branch_id: branch.Kibawe },
+    { name: "Kalilangan public market kiosk", kind: "kiosk", branch_id: branch.Kalilangan },
+  ]),
+  "central locations",
+);
+must(
+  await bm.schema("core").from("inventory_locations").insert([
+    { name: "Valencia store", kind: "branch_store", branch_id: branch.Valencia },
+    { name: "Ana Lopez (vendor)", kind: "vendor", branch_id: branch.Valencia, employee_id: ana.id },
+  ]),
+  "Valencia locations",
+);
+console.log("✓ 9 stock locations (1 vendor)");
+
+// ---- 12. One login for every other role (HR registers, the CEO approves) -----------
+// [role, first, last, position, department, branch (null = company-wide)]
+const roleStaff = [
+  ["coo", "Rosa", "Aquino", "Chief Operating Officer", "EXEC", null],
+  ["system_admin", "Leo", "Bautista", "System Administrator", "EXEC", null],
+  ["production_supervisor", "Nestor", "Ramos", "Production Supervisor", "PROD", null],
+  ["procurement_supervisor", "Grace", "Flores", "Procurement Supervisor", "PROC", null],
+  ["warehouse_supervisor", "Ramon", "Cruz", "Warehouse Supervisor", "WH", null],
+  ["head_of_vendors", "Liza", "Navarro", "Head of Vendors", "VEND", null],
+  ["finance_supervisor", "Joy", "Mercado", "Finance Supervisor", "FIN", null],
+  ["finance_staff", "Mark", "Torres", "Finance Clerk", "FIN", null],
+  ["production_staff", "Jun", "Pascual", "Production Personnel", "PROD", null],
+  ["cooking_staff", "Nida", "Salazar", "Cook", "PROD", null],
+  ["egg_collector", "Rey", "Domingo", "Egg Collector", "PROC", null],
+  ["warehouse_staff", "Arnel", "Gomez", "Warehouse Staff", "WH", null],
+  ["kiosk_attendant", "Joan", "Rivera", "Kiosk Attendant", "VEND", "Kalilangan"],
+  ["vendor", "Mario", "Castro", "Vendor", "VEND", "Valencia"],
+  ["delivery_driver", "Tony", "Lim", "Delivery Driver", "LOG", "Valencia"],
+];
+// Ana Lopez and Dan Villanueva (section 4) stay without logins: the staff-login test creates one.
+const accounts = [
+  { role: "CEO", name: "Juan Dela Cruz", login: logins.ceo, branch: "All" },
+  { role: "HR Officer", name: "Maria Santos", login: logins.hr, branch: "All" },
+  { role: "Branch Manager", name: "Pedro Reyes", login: logins.bm, branch: "Valencia" },
+];
+const roleName = Object.fromEntries(must(await admin.schema("hr").from("roles").select("code, name"), "role names").map((r) => [r.code, r.name]));
+const loginFor = (code) => `${code.replaceAll("_", ".")}@demo.local`;
+
+for (const [i, [code, first, last, position, deptCode, branchName]] of roleStaff.entries()) {
+  const p = await register(hr, {
+    first, last, position, dept: deptCode, branch: branchName,
+    mobile: `091700001${String(i).padStart(2, "0")}`, email: loginFor(code),
+  });
+  await approve(ceo, p.accountRequest);
+  await approve(ceo, await submit(hr, p.id, "role_grant", { role_id: role[code], branch_id: branchName ? branch[branchName] : null }));
+  await link(p.id, await createLogin(loginFor(code)));
+  accounts.push({ role: roleName[code], name: `${first} ${last}`, login: loginFor(code), branch: branchName ?? "All" });
+}
+console.log(`✓ ${roleStaff.length} more staff, so every role has a login (${accounts.length} logins)`);
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
-  join(serverDir, ".demo-credentials.txt"),
+  join(serverDir, "demo-credentials.md"),
   [
-    "Local demo logins (password is the same for all). Do not use outside local dev.",
+    "# Demo logins (local only)",
     "",
-    `CEO:             ${logins.ceo}`,
-    `HR Officer:      ${logins.hr}`,
-    `Branch Manager:  ${logins.bm}`,
-    `Password:        ${password}`,
+    "Made by `pnpm seed:demo`. Local development only: never reuse these anywhere else. This file is git-ignored.",
+    "",
+    `Password for every login: \`${password}\``,
+    "",
+    "| Role | Name | Login | Branch |",
+    "| --- | --- | --- | --- |",
+    ...accounts.map((a) => `| ${a.role} | ${a.name} | ${a.login} | ${a.branch} |`),
+    "",
+    "Staff can also sign in on the phone app. Ana Lopez and Dan Villanueva have no login yet (create one from their employee page).",
     "",
   ].join("\n"),
 );
-console.log("\nDone. Logins written to server/.demo-credentials.txt");
+console.log("\nDone. Logins written to server/demo-credentials.md");
