@@ -27,6 +27,7 @@ tests/
   products_smoke.sql              products, price history and price permissions (rolled back)
   inventory_locations_smoke.sql   stock locations, vendor rules and branch permissions (rolled back)
   suppliers_smoke.sql             supplier records and who can see or change them (rolled back)
+  stock_ledger_smoke.sql          stock movements, balances that never go negative, who sees which stock (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -81,6 +82,7 @@ node tests/staff_login_test.mjs                                                 
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/products_smoke.sql       # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/inventory_locations_smoke.sql  # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/suppliers_smoke.sql            # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_ledger_smoke.sql         # after seed:demo
 ```
 
 ## Deploying to the cloud project

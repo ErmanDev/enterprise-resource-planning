@@ -450,6 +450,26 @@ must(
 );
 console.log("✓ 3 suppliers");
 
+// ---- 14. Stock: opening counts yesterday, then today's movements -------------------
+const locRows = must(await admin.schema("core").from("inventory_locations").select("id, name"), "locations");
+const loc = Object.fromEntries(locRows.map((l) => [l.name, l.id]));
+const warehouse = await signedIn(loginFor("warehouse_supervisor"));
+const stock = async (client, kind, where, offset, lines, note = null) =>
+  must(
+    await client.schema("core").rpc("record_stock", {
+      p_kind: kind, p_location_id: loc[where], p_occurred_on: manilaDay(offset),
+      p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_note: note,
+    }),
+    `stock ${kind} ${where}`,
+  );
+await stock(warehouse, "opening", "Main warehouse", -1, [["Fresh duck egg", 1200], ["Raw balut", 300], ["Penoy", 80]]);
+await stock(warehouse, "opening", "Cooking area", -1, [["Cooked balut", 60]]);
+await stock(ceo, "opening", "Kalilangan store", -1, [["Cooked balut", 90], ["Penoy", 25]]);
+await stock(bm, "opening", "Valencia store", -1, [["Cooked balut", 150], ["Penoy", 40]]);
+await stock(warehouse, "receipt", "Main warehouse", 0, [["Fresh duck egg", 600]], "Morning delivery");
+await stock(bm, "adjustment", "Valencia store", 0, [["Cooked balut", -3]], "Cracked while unloading");
+console.log("✓ Stock: 4 opening counts, 1 receipt, 1 adjustment");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, "demo-credentials.md"),
