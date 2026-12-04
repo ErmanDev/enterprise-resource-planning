@@ -115,3 +115,10 @@ export const requestStatusLabel: Record<string, string> = {
 export function todayIso(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
 }
+
+/** First and last day of a "YYYY-MM" month. */
+export function monthRange(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
+}

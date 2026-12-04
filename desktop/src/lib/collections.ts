@@ -14,6 +14,25 @@ export interface Payment {
   received_by: string | null;
 }
 
+export type SettlementKind = "deduction" | "write_off" | "refund" | "kept";
+
+/** Shortages close by deduction or write-off; excess by refund or keeping it. */
+export const settlementLabel: Record<SettlementKind, string> = {
+  deduction: "Taken from pay",
+  write_off: "Written off",
+  refund: "Handed back",
+  kept: "Kept by the company",
+};
+
+export interface Settlement {
+  ref_no: string;
+  kind: SettlementKind;
+  amount: number;
+  reason: string;
+  settled_on: string;
+  settled_by: string | null;
+}
+
 /** One daily report: what was expected, what has come in. */
 export interface CollectionRow {
   report_id: string;
@@ -33,6 +52,7 @@ export interface CollectionRow {
   balance: number;
   status: CollectionStatus;
   payments: Payment[];
+  settlements: Settlement[];
 }
 
 /** Rows have payment lines under them: this many fit 1366×768 without scrolling. */
@@ -49,7 +69,7 @@ export const useCollections = (view: CollectionView, page: number) =>
       q =
         view.mode === "day"
           ? q.eq("report_date", view.day).order("branch_name").order("location_name")
-          : q.in("status", ["unpaid", "short"]).order("report_date").order("location_name");
+          : q.in("status", ["unpaid", "short", "over"]).order("report_date").order("location_name");
       const res = await q.order("report_id").range(page * COLLECTIONS_PAGE, page * COLLECTIONS_PAGE + COLLECTIONS_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as CollectionRow[], total: res.count ?? 0 };
@@ -61,12 +81,12 @@ export const useCollectionTotals = (day: string) =>
   useQuery({
     queryKey: ["collections", "totals", day],
     queryFn: async () => {
-      const res = await core().from("v_collections").select("expected,collected").eq("report_date", day);
+      const res = await core().from("v_collections").select("expected,collected,balance").eq("report_date", day);
       if (res.error) throw new Error(res.error.message);
-      const rows = (res.data ?? []) as { expected: number; collected: number }[];
-      const expected = rows.reduce((s, r) => s + Number(r.expected), 0);
-      const collected = rows.reduce((s, r) => s + Number(r.collected), 0);
-      return { expected, collected, outstanding: expected - collected };
+      const rows = (res.data ?? []) as { expected: number; collected: number; balance: number }[];
+      const sum = (k: "expected" | "collected" | "balance") => rows.reduce((s, r) => s + Number(r[k]), 0);
+      // Outstanding is after settlements, so a written-off shortage no longer counts.
+      return { expected: sum("expected"), collected: sum("collected"), outstanding: sum("balance") };
     },
   });
 
@@ -81,6 +101,46 @@ export const useRecordCollection = () => {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["collections"] }),
   });
 };
+
+export const useSettle = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { reportId: string; kind: SettlementKind; amount: number; reason: string }) => {
+      const res = await core().rpc("settle_collection", { p_report_id: v.reportId, p_kind: v.kind, p_amount: v.amount, p_reason: v.reason });
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["collections"] }),
+  });
+};
+
+export interface StatementRow {
+  entry_date: string;
+  entry_kind: "opening" | "report" | "payment" | SettlementKind;
+  ref_no: string | null;
+  note: string | null;
+  by_name: string | null;
+  cash: number | null;
+  gcash: number | null;
+  charge: number | null;
+  credit: number | null;
+  balance: number;
+}
+
+/** Statement rows on screen per page; printing shows them all. */
+export const STATEMENT_PAGE = 7;
+
+/** Every entry for one vendor or kiosk in the period, opening balance first. A month is at most ~100 rows. */
+export const useStatement = (locationId: string | null, from: string, to: string) =>
+  useQuery({
+    queryKey: ["collections", "statement", locationId, from, to],
+    enabled: !!locationId,
+    queryFn: async () => {
+      const res = await core().rpc("outlet_statement", { p_location_id: locationId, p_from: from, p_to: to });
+      if (res.error) throw new Error(res.error.message);
+      return (res.data ?? []) as StatementRow[];
+    },
+  });
 
 export interface PerformanceRow {
   location_id: string;

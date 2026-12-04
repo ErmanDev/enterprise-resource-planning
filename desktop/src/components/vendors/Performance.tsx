@@ -3,17 +3,11 @@ import { Input } from "../form";
 import { Pager } from "../Pager";
 import { QueryState } from "../ui";
 import { useVendorPerformance } from "../../lib/collections";
-import { formatInt, formatPeso, todayIso } from "../../lib/format";
+import { formatInt, formatPeso, monthRange, todayIso } from "../../lib/format";
 import type { LocationRow } from "../../lib/setup";
 import { OUTLETS_PAGE } from "../../lib/vendors";
 
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—");
-
-function monthRange(month: string) {
-  const [y, m] = month.split("-").map(Number);
-  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, "0")}` };
-}
 
 /** A month per vendor or kiosk: reporting, selling, damage and money, not sales volume alone. */
 export function Performance({ outlets }: { outlets: LocationRow[] }) {

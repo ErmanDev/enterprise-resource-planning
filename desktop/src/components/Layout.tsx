@@ -59,8 +59,8 @@ export default function Layout() {
   const initials = profile ? `${profile.first_name[0] ?? ""}${profile.last_name[0] ?? ""}` : "";
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-white">
+    <div className="flex h-full print:block print:h-auto">
+      <aside className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-white print:hidden">
         <div className="flex items-center gap-2 px-4 py-4">
           <div className="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">PB</div>
           <div className="leading-tight">
@@ -148,7 +148,7 @@ export default function Layout() {
         </div>
       </aside>
 
-      <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
+      <main ref={main} className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
         <Outlet />
       </main>
     </div>

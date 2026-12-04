@@ -1,18 +1,22 @@
 import { Wallet } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { blankToNull, Button, Input } from "../components/form";
+import { Statement } from "../components/collections/Statement";
+import { blankToNull, Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   COLLECTIONS_PAGE,
+  settlementLabel,
   statusLabel,
   useCollections,
   useCollectionTotals,
   useRecordCollection,
+  useSettle,
   type CollectionRow,
   type CollectionView,
+  type SettlementKind,
 } from "../lib/collections";
 import { formatDate, formatPeso, todayIso } from "../lib/format";
 
@@ -20,7 +24,8 @@ const statusTone = { unpaid: "red", short: "amber", settled: "green", over: "blu
 
 const tabs = [
   { key: "day", label: "By day" },
-  { key: "outstanding", label: "Outstanding" },
+  { key: "outstanding", label: "Not settled" },
+  { key: "statements", label: "Statements" },
 ];
 
 /** Expected collections (each daily report's accounted sales) against the money actually received. */
@@ -30,7 +35,7 @@ export default function Collections() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-6">
-      <header className="flex flex-wrap items-center gap-3">
+      <header className="flex flex-wrap items-center gap-3 print:hidden">
         <div className="flex-1">
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Wallet className="size-6 text-stone-500" /> Collections
@@ -40,14 +45,14 @@ export default function Collections() {
         {tab === "day" && <Input aria-label="Day" type="date" max={todayIso()} className="w-auto!" value={day} onChange={(e) => setDay(e.target.value)} />}
       </header>
 
-      <Tabs tabs={tabs} tab={tab} onTab={setTab} />
+      <div className="print:hidden">
+        <Tabs tabs={tabs} tab={tab} onTab={setTab} />
+      </div>
       {tab === "day" && <DayTotals day={day} />}
       {/* Keyed so the list goes back to page 1 when the day or tab changes. */}
-      {tab === "day" ? (
-        <CollectionList key={`day-${day}`} view={{ mode: "day", day }} empty="No reports for this day." />
-      ) : (
-        <CollectionList key="outstanding" view={{ mode: "outstanding" }} empty="Nothing outstanding. Every report is settled." />
-      )}
+      {tab === "day" && <CollectionList key={`day-${day}`} view={{ mode: "day", day }} empty="No reports for this day." />}
+      {tab === "outstanding" && <CollectionList key="outstanding" view={{ mode: "outstanding" }} empty="Every report is settled." />}
+      {tab === "statements" && <Statement />}
     </div>
   );
 }
@@ -107,24 +112,42 @@ function CollectionList({ view, empty }: { view: CollectionView; empty: string }
 function CollectionLine({ row: r }: { row: CollectionRow }) {
   const { canFor } = useAuth();
   const record = useRecordCollection();
-  const [open, setOpen] = useState(false);
+  const settle = useSettle();
+  const [open, setOpen] = useState<"money" | "settle" | null>(null);
   const [cash, setCash] = useState("");
   const [gcash, setGcash] = useState("");
   const [note, setNote] = useState("");
+  const [kind, setKind] = useState<SettlementKind>("deduction");
+  const [amount, setAmount] = useState("");
   const balance = Number(r.balance);
+  const kinds: SettlementKind[] = balance > 0 ? ["deduction", "write_off"] : ["refund", "kept"];
 
   function start() {
     record.reset();
     setCash(balance > 0 ? String(balance) : "");
     setGcash("");
     setNote("");
-    setOpen(true);
+    setOpen("money");
+  }
+
+  function startSettle() {
+    settle.reset();
+    setKind(kinds[0]);
+    setAmount(String(Math.abs(balance)));
+    setNote("");
+    setOpen("settle");
   }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     await record.mutateAsync({ reportId: r.report_id, cash: Number(cash || 0), gcash: Number(gcash || 0), note: blankToNull(note) });
-    setOpen(false);
+    setOpen(null);
+  }
+
+  async function onSettle(e: FormEvent) {
+    e.preventDefault();
+    await settle.mutateAsync({ reportId: r.report_id, kind, amount: Number(amount || 0), reason: note });
+    setOpen(null);
   }
 
   return (
@@ -140,7 +163,26 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
         <span className="block text-xs font-normal text-stone-500">they said {formatPeso(Number(r.declared))}</span>
       </td>
       <td className="px-3 py-2">
-        {open ? (
+        {open === "settle" ? (
+          <form onSubmit={(e) => void onSettle(e).catch(() => undefined)} className="flex flex-wrap items-center gap-2">
+            <Select aria-label={`How to settle for ${r.reported_by}`} className="w-auto!" value={kind} onChange={(e) => setKind(e.target.value as SettlementKind)}>
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {settlementLabel[k]}
+                </option>
+              ))}
+            </Select>
+            <Input aria-label={`Amount to settle for ${r.reported_by}`} type="number" min={0.01} step="0.01" className="w-28!" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Input aria-label="Reason" required placeholder="Why (required)" className="w-56!" value={note} onChange={(e) => setNote(e.target.value)} />
+            <Button type="submit" variant="primary" busy={settle.isPending}>
+              Save
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
+              Cancel
+            </Button>
+            {settle.error && <ErrorNote error={settle.error} />}
+          </form>
+        ) : open === "money" ? (
           <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} className="flex flex-wrap items-center gap-2">
             <Input aria-label={`Cash from ${r.reported_by}`} type="number" min={0} step="0.01" placeholder="Cash" className="w-28!" value={cash} onChange={(e) => setCash(e.target.value)} />
             <Input aria-label={`GCash from ${r.reported_by}`} type="number" min={0} step="0.01" placeholder="GCash" className="w-28!" value={gcash} onChange={(e) => setGcash(e.target.value)} />
@@ -148,15 +190,15 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
             <Button type="submit" variant="primary" busy={record.isPending}>
               Save
             </Button>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+            <Button type="button" variant="ghost" onClick={() => setOpen(null)}>
               Cancel
             </Button>
             {record.error && <ErrorNote error={record.error} />}
           </form>
-        ) : r.payments.length === 0 ? (
-          <span className="text-stone-500">Nothing yet</span>
         ) : (
-          r.payments.map((p) => (
+          <>
+            {r.payments.length === 0 && r.settlements.length === 0 && <span className="text-stone-500">Nothing yet</span>}
+            {r.payments.map((p) => (
             <span key={p.ref_no} className="block">
               <span className="num font-medium">{formatPeso(Number(p.cash) + Number(p.gcash))}</span>
               <span className="text-xs text-stone-500">
@@ -167,7 +209,20 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
                 {p.received_by ? ` · ${p.received_by}` : ""}
               </span>
             </span>
-          ))
+            ))}
+            {r.settlements.map((s) => (
+              <span key={s.ref_no} className="block text-xs">
+                <span className="font-medium text-stone-700">
+                  {settlementLabel[s.kind]} {formatPeso(Number(s.amount))}
+                </span>
+                <span className="text-stone-500">
+                  {" · "}
+                  {s.reason} · {formatDate(s.settled_on)}
+                  {s.settled_by ? ` · ${s.settled_by}` : ""}
+                </span>
+              </span>
+            ))}
+          </>
         )}
       </td>
       <td className="px-3 py-2 text-right">
@@ -178,6 +233,11 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
         {!open && canFor("remittance.record", r.branch_id) && (
           <Button variant="ghost" className="text-xs" aria-label={`Record money from ${r.reported_by}`} onClick={start}>
             Record money
+          </Button>
+        )}
+        {!open && Math.abs(balance) >= 0.005 && canFor("remittance.settle", r.branch_id) && (
+          <Button variant="ghost" className="text-xs" aria-label={`Settle for ${r.reported_by}`} onClick={startSettle}>
+            Settle
           </Button>
         )}
       </td>
