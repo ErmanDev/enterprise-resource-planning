@@ -13,6 +13,7 @@ import StatCards from "../components/dashboard/StatCards";
 import { Empty } from "../components/ui";
 import { useAuth, useRoleTitle } from "../lib/auth";
 import { greeting, todayLong } from "../lib/format";
+import { Button } from "../components/form";
 
 export default function Dashboard() {
   const { profile, can } = useAuth();
@@ -46,12 +47,12 @@ export default function Dashboard() {
           </h1>
           <p className="text-sm text-stone-500">{todayLong()}</p>
         </div>
-        <button
+        <Button
           onClick={() => void qc.invalidateQueries({ queryKey: ["dashboard"] })}
-          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50"
+          className="ml-auto py-1.5"
         >
           <RefreshCw className="size-4" /> Refresh
-        </button>
+        </Button>
       </header>
 
       {show.stats && <StatCards />}

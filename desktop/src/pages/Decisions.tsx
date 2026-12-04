@@ -2,7 +2,7 @@ import { CalendarClock, ChevronLeft, ChevronRight, Globe, Plus, ScrollText, Sear
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import DecisionForm from "../components/decisions/DecisionForm";
-import { Input, Select } from "../components/form";
+import { Button, Input, Select } from "../components/form";
 import { Badge, Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
@@ -70,12 +70,12 @@ export default function Decisions() {
           </p>
         </div>
         {canRecord && !recording && (
-          <button
+          <Button
             onClick={() => update({ new: "1" })}
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            variant="primary"
           >
             <Plus className="size-4" /> Record decision
-          </button>
+          </Button>
         )}
       </header>
 
@@ -177,22 +177,22 @@ export default function Decisions() {
           <span className="num">
             Page {page + 1} of {pages}
           </span>
-          <button
+          <Button
             aria-label="Previous page"
             disabled={page === 0}
             onClick={() => update({ page: page - 1 > 0 ? String(page - 1) : "" })}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronLeft className="size-4" />
-          </button>
-          <button
+          </Button>
+          <Button
             aria-label="Next page"
             disabled={page + 1 >= pages}
             onClick={() => update({ page: String(page + 1) })}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronRight className="size-4" />
-          </button>
+          </Button>
         </div>
       )}
     </div>

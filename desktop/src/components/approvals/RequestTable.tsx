@@ -98,22 +98,22 @@ export default function RequestTable({
           <span className="num">
             Page {page + 1} of {pages}
           </span>
-          <button
+          <Button
             aria-label="Previous page"
             disabled={page === 0}
             onClick={() => onPage(page - 1)}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronLeft className="size-4" />
-          </button>
-          <button
+          </Button>
+          <Button
             aria-label="Next page"
             disabled={page + 1 >= pages}
             onClick={() => onPage(page + 1)}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronRight className="size-4" />
-          </button>
+          </Button>
         </div>
       )}
     </div>

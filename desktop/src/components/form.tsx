@@ -43,6 +43,18 @@ export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
 
 type Variant = "primary" | "secondary" | "success" | "danger" | "ghost";
 
+const variants: Record<Variant, string> = {
+  primary: "bg-brand-600 text-white hover:bg-brand-700",
+  secondary: "border border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
+  success: "bg-emerald-700 text-white hover:bg-emerald-800",
+  danger: "bg-red-600 text-white hover:bg-red-700",
+  ghost: "text-stone-600 hover:bg-stone-100",
+};
+
+/** Button look for anything that can't be a <Button>, e.g. a router <Link>. */
+export const buttonClass = (variant: Variant = "secondary", className = "") =>
+  `inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-60 ${variants[variant]} ${className}`;
+
 export function Button({
   variant = "secondary",
   busy,
@@ -50,19 +62,8 @@ export function Button({
   className = "",
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
-  const styles: Record<Variant, string> = {
-    primary: "bg-brand-600 text-white hover:bg-brand-700",
-    secondary: "border border-stone-300 bg-white text-stone-700 hover:bg-stone-50",
-    success: "bg-emerald-700 text-white hover:bg-emerald-800",
-    danger: "bg-red-600 text-white hover:bg-red-700",
-    ghost: "text-stone-600 hover:bg-stone-100",
-  };
   return (
-    <button
-      {...rest}
-      disabled={rest.disabled || busy}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-60 ${styles[variant]} ${className}`}
-    >
+    <button {...rest} disabled={rest.disabled || busy} className={buttonClass(variant, className)}>
       {busy && <Spinner className={variant === "secondary" || variant === "ghost" ? "" : "text-white"} />}
       {children}
     </button>

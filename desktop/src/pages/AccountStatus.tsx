@@ -1,5 +1,6 @@
 import { Clock, LogOut, RefreshCw, UserX } from "lucide-react";
 import { useAuth } from "../lib/auth";
+import { Button } from "../components/form";
 
 const messages = {
   none: {
@@ -41,18 +42,12 @@ export default function AccountStatus() {
           {profile && ` · ${profile.ref_no}`}
         </p>
         <div className="mt-5 flex justify-center gap-2">
-          <button
-            onClick={() => void reload()}
-            className="inline-flex items-center gap-2 rounded-lg border border-stone-300 px-3 py-2 text-sm hover:bg-stone-50"
-          >
+          <Button onClick={() => void reload()}>
             <RefreshCw className="size-4" /> Check again
-          </button>
-          <button
-            onClick={() => void signOut()}
-            className="inline-flex items-center gap-2 rounded-lg bg-stone-800 px-3 py-2 text-sm text-white hover:bg-stone-900"
-          >
+          </Button>
+          <Button variant="primary" onClick={() => void signOut()}>
             <LogOut className="size-4" /> Sign out
-          </button>
+          </Button>
         </div>
       </div>
     </div>

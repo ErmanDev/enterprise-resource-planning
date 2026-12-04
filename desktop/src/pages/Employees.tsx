@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, KeyRound, Search, UserPlus, Users } from "lu
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import StatusBadge from "../components/employees/StatusBadge";
-import { Input, Select } from "../components/form";
+import { Button, buttonClass, Input, Select } from "../components/form";
 import { Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { PAGE_SIZE, useEmployees, useOptions } from "../lib/employees";
@@ -58,7 +58,7 @@ export default function Employees() {
         {can("hr.employee.create") && (
           <Link
             to="/employees/new"
-            className="ml-auto inline-flex items-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className={buttonClass("primary", "ml-auto")}
           >
             <UserPlus className="size-4" /> Register employee
           </Link>
@@ -167,22 +167,22 @@ export default function Employees() {
           <span className="num">
             Page {page + 1} of {pages}
           </span>
-          <button
+          <Button
             aria-label="Previous page"
             disabled={page === 0}
             onClick={() => update({ page: page - 1 > 0 ? String(page - 1) : "" })}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronLeft className="size-4" />
-          </button>
-          <button
+          </Button>
+          <Button
             aria-label="Next page"
             disabled={page + 1 >= pages}
             onClick={() => update({ page: String(page + 1) })}
-            className="rounded-lg border border-stone-300 bg-white p-1.5 hover:bg-stone-50 disabled:opacity-40"
+            className="p-1.5!"
           >
             <ChevronRight className="size-4" />
-          </button>
+          </Button>
         </div>
       )}
     </div>
