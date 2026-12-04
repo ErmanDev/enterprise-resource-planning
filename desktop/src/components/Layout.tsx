@@ -1,4 +1,4 @@
-import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, ScrollText, Users } from "lucide-react";
+import { Building2, CalendarCheck, ClipboardCheck, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, ScrollText, Users } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -42,6 +42,7 @@ export default function Layout() {
     { to: "/tasks", label: "Tasks", icon: ListChecks, ready: true, visible: true },
     { to: "/attendance", label: "Attendance", icon: CalendarCheck, ready: true, visible: true },
     { to: "/decisions", label: "Decisions", icon: ScrollText, ready: true, visible: true },
+    { to: "/products", label: "Products & prices", icon: Package, ready: true, visible: true },
     {
       to: "/setup",
       label: "Branches & setup",

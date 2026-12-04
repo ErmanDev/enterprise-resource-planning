@@ -24,6 +24,7 @@ scripts/
   seed-demo.mjs                   demo staff + requests through the real workflow (local only)
 tests/
   hr_workflow_smoke.sql           HR / approval / role-lock checks (rolled back)
+  products_smoke.sql              products, price history and price permissions (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -75,6 +76,7 @@ Tests:
 ```powershell
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/hr_workflow_smoke.sql   # fresh DB
 node tests/staff_login_test.mjs                                                                 # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/products_smoke.sql       # after seed:demo
 ```
 
 ## Deploying to the cloud project
