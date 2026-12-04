@@ -9,6 +9,7 @@ import { useAuth } from "../lib/auth";
 import { decisionStatusLabel, decisionStatusTone } from "../lib/decisions";
 import { useDocuments, useEmployee, useRoleAssignments } from "../lib/employees";
 import { docTypeLabel, employmentTypeLabel, formatDate, requestStatusLabel, requestTypeLabel, timeAgo, todayIso } from "../lib/format";
+import { buttonClass } from "../components/form";
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -58,7 +59,7 @@ export default function MyAccount() {
         </div>
         <Link
           to="/password"
-          className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+          className={buttonClass()}
         >
           <KeyRound className="size-4" /> Change password
         </Link>
