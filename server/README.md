@@ -29,6 +29,7 @@ tests/
   suppliers_smoke.sql             supplier records and who can see or change them (rolled back)
   stock_ledger_smoke.sql          stock movements, balances that never go negative, who sees which stock (rolled back)
   stock_transfers_smoke.sql       transfers, returns and damages; each side seen only by its branch (rolled back)
+  stock_counts_smoke.sql          physical counts, discrepancies, day summary per location (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -85,6 +86,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/inventor
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/suppliers_smoke.sql            # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_ledger_smoke.sql         # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_transfers_smoke.sql      # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/stock_counts_smoke.sql         # after seed:demo
 ```
 
 ## Deploying to the cloud project
