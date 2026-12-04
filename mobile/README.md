@@ -9,11 +9,12 @@ One screen behind sign-in, for every staff member:
 - Sign in with the EMP number (or email) and password; a temporary password from HR must be changed first
 - **My shift**: clock in / clock out (the time comes from the server, Manila time)
 - **My tasks**: open tasks assigned to me, with Start and Done
+- **Today's report** (vendors and kiosk attendants): per product, how many are left, damaged and returned; the app works out what was sold, the accounted sales at the day's price, and how the cash and GCash compare. Works offline: the day's stock is kept from the last time the phone was online, the form is saved as it's typed, and a finished report waits on the phone and sends by itself when the connection is back.
 - **Waiting for your approval** (company-wide approvers, e.g. the CEO): approve, or reject with a reason; requests about yourself need another approver
 
 Signing out, or another person signing in on the same phone, starts from empty screens.
 
-Next: vendor stock and remittance (waiting on management's inputs).
+Next: remittance (money handed over vs accounted sales).
 
 ## Run
 
@@ -23,7 +24,7 @@ copy .env.example .env.local   # then fill in the Supabase URL and anon key
 npx expo start          # or: npx expo start --web  (browser preview)
 ```
 
-Tests: `node --test src/lib/time.test.mjs`
+Tests: `node --test src/lib/time.test.mjs src/lib/report.test.mjs`
 
 Add packages with `npx expo install <package>` so versions match the Expo SDK.
 See `AGENTS.md` for Expo-specific notes.

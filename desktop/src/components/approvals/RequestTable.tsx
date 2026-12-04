@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Pager } from "../Pager";
 import { Link } from "react-router";
 import { QUEUE_PAGE, type QueueRow } from "../../lib/approvals";
 import { useCancelRequest } from "../../lib/employees";
@@ -25,7 +25,6 @@ export default function RequestTable({
 }) {
   const lookups = useLookups();
   const cancel = useCancelRequest();
-  const pages = Math.max(1, Math.ceil(total / QUEUE_PAGE));
 
   if (rows.length === 0) return <Empty>No requests match these filters.</Empty>;
 
@@ -93,29 +92,7 @@ export default function RequestTable({
         </table>
       </div>
       {cancel.error && <ErrorNote error={cancel.error} />}
-      {total > QUEUE_PAGE && (
-        <div className="flex items-center justify-end gap-2 text-sm text-stone-600">
-          <span className="num">
-            Page {page + 1} of {pages}
-          </span>
-          <Button
-            aria-label="Previous page"
-            disabled={page === 0}
-            onClick={() => onPage(page - 1)}
-            className="p-1.5!"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button
-            aria-label="Next page"
-            disabled={page + 1 >= pages}
-            onClick={() => onPage(page + 1)}
-            className="p-1.5!"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      )}
+      <Pager page={page} total={total} size={QUEUE_PAGE} onPage={onPage} />
     </div>
   );
 }

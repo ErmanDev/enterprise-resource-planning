@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count";
+export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale";
 
 export const movementLabel: Record<MovementKind, string> = {
   opening: "Opening stock",
@@ -11,6 +11,7 @@ export const movementLabel: Record<MovementKind, string> = {
   damage: "Damaged",
   adjustment: "Adjustment",
   count: "Count",
+  sale: "Sale",
 };
 
 /** Kinds that send stock from one location to another. */
@@ -48,6 +49,22 @@ function unwrap<T>(res: { data: T | null; error: { message: string } | null }): 
   return res.data as T;
 }
 
+/** One page of a list and how many rows there are in all. */
+export interface Paged<T> {
+  rows: T[];
+  total: number;
+}
+
+function paged<T>(res: { data: T[] | null; error: { message: string } | null; count: number | null }): Paged<T> {
+  if (res.error) throw new Error(res.error.message);
+  return { rows: res.data ?? [], total: res.count ?? 0 };
+}
+
+const range = (page: number, size: number) => [page * size, page * size + size - 1] as const;
+
+/** Rows per page on the Stock page: fits a 1366×768 screen without scrolling. */
+export const STOCK_PAGE = 8;
+
 /** Rows are filtered by the database to the locations the user may see. */
 export const useOnHand = (locationId: string) =>
   useQuery({
@@ -59,15 +76,34 @@ export const useOnHand = (locationId: string) =>
     },
   });
 
-export const HISTORY_LIMIT = 100;
-
-export const useStockHistory = (locationId: string) =>
+/** On hand, a page at a time (the Stock page); useOnHand above is for forms that need it all. */
+export const useOnHandPage = (locationId: string, page: number) =>
   useQuery({
-    queryKey: ["stock", "history", locationId],
+    queryKey: ["stock", "on-hand-page", locationId, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_stock_history").select("*").order("created_at", { ascending: false }).limit(HISTORY_LIMIT);
+      let q = core()
+        .from("v_stock_on_hand")
+        .select("*", { count: "exact" })
+        .order("branch_name")
+        .order("location_name")
+        .order("product_name")
+        .order("location_id")
+        .order("product_id");
       if (locationId) q = q.eq("location_id", locationId);
-      return unwrap<HistoryRow[]>(await q);
+      return paged<OnHandRow>(await q.range(...range(page, STOCK_PAGE)));
+    },
+  });
+
+/** History is the biggest table: "estimated" counts exactly when small and from the planner when huge. */
+export const useStockHistory = (locationId: string, page: number) =>
+  useQuery({
+    queryKey: ["stock", "history", locationId, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      let q = core().from("v_stock_history").select("*", { count: "estimated" }).order("created_at", { ascending: false }).order("id", { ascending: false });
+      if (locationId) q = q.eq("location_id", locationId);
+      return paged<HistoryRow>(await q.range(...range(page, STOCK_PAGE)));
     },
   });
 
@@ -109,15 +145,14 @@ export interface CountRow {
   discrepancies: Discrepancy[];
 }
 
-export const COUNTS_LIMIT = 20;
-
-export const useCounts = (locationId: string) =>
+export const useCounts = (locationId: string, page: number) =>
   useQuery({
-    queryKey: ["stock", "counts", locationId],
+    queryKey: ["stock", "counts", locationId, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_stock_counts").select("*").order("created_at", { ascending: false }).limit(COUNTS_LIMIT);
+      let q = core().from("v_stock_counts").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id");
       if (locationId) q = q.eq("location_id", locationId);
-      return unwrap<CountRow[]>(await q);
+      return paged<CountRow>(await q.range(...range(page, STOCK_PAGE)));
     },
   });
 
@@ -141,6 +176,7 @@ export interface DayRow {
   damaged: number;
   adjusted: number;
   count_fix: number;
+  sold: number;
   end_qty: number;
 }
 

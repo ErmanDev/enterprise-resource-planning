@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../form";
+import { Pager } from "../Pager";
 import { ErrorNote, QueryState } from "../ui";
 import { formatDate, formatInt, todayIso } from "../../lib/format";
 import { useProducts } from "../../lib/products";
 import type { LocationRow } from "../../lib/setup";
-import { useCounts, useDaySummary, useOnHand, useRecordCount, type DayRow } from "../../lib/stock";
+import { STOCK_PAGE, useCounts, useDaySummary, useOnHand, useRecordCount, type DayRow } from "../../lib/stock";
 
 const signed = (n: number) => (n > 0 ? `+${formatInt(n)}` : n < 0 ? `−${formatInt(-n)}` : "—");
 const plain = (n: number) => (n === 0 ? "—" : formatInt(n));
@@ -108,12 +109,12 @@ export function CountForm({ locations, defaultLocation, onClose }: { locations: 
 }
 
 export function CountsList({ locationId }: { locationId: string }) {
-  const counts = useCounts(locationId);
+  const [page, setPage] = useState(0);
+  const counts = useCounts(locationId, page);
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">Physical counts</h2>
-      <QueryState query={counts} isEmpty={(d) => d.length === 0} empty="No counts yet.">
-        {(rows) => (
+      <QueryState query={counts} isEmpty={(d) => d.rows.length === 0} empty="No counts yet.">
+        {({ rows, total }) => (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="text-left text-xs text-stone-500">
@@ -160,6 +161,7 @@ export function CountsList({ locationId }: { locationId: string }) {
                 ))}
               </tbody>
             </table>
+            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -175,6 +177,7 @@ const dayCols: { key: keyof DayRow; label: string; fmt: (n: number) => string }[
   { key: "damaged", label: "Damaged", fmt: plain },
   { key: "adjusted", label: "Adjusted", fmt: signed },
   { key: "count_fix", label: "Count", fmt: signed },
+  { key: "sold", label: "Sold", fmt: plain },
   { key: "end_qty", label: "End", fmt: formatInt },
 ];
 

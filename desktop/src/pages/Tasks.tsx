@@ -1,4 +1,5 @@
-import { CalendarClock, ChevronLeft, ChevronRight, ListChecks, Plus, Search } from "lucide-react";
+import { Pager } from "../components/Pager";
+import { CalendarClock, ListChecks, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button, Input, Select } from "../components/form";
@@ -58,7 +59,6 @@ export default function Tasks() {
 
   const q = useTasks({ scope, show, priority, search, page, me: profile?.employee_id });
   const total = q.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / TASK_PAGE));
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
@@ -173,29 +173,7 @@ export default function Tasks() {
         </ul>
       )}
 
-      {total > TASK_PAGE && (
-        <div className="flex items-center justify-end gap-2 text-sm text-stone-600">
-          <span className="num">
-            Page {page + 1} of {pages}
-          </span>
-          <Button
-            aria-label="Previous page"
-            disabled={page === 0}
-            onClick={() => update({ page: page - 1 > 0 ? String(page - 1) : "" })}
-            className="p-1.5!"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button
-            aria-label="Next page"
-            disabled={page + 1 >= pages}
-            onClick={() => update({ page: String(page + 1) })}
-            className="p-1.5!"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      )}
+      <Pager page={page} total={total} size={TASK_PAGE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
     </div>
   );
 }

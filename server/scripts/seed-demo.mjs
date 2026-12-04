@@ -504,6 +504,21 @@ await stock(bm, "transfer", "Valencia store", 0, [["Cooked balut", 40]], null, "
 await stock(ceo, "transfer", "Kalilangan store", 0, [["Cooked balut", 30], ["Penoy", 10]], null, "Kalilangan public market kiosk");
 console.log("✓ Vendors & kiosks: 2 vendors and 1 kiosk with selling areas, morning stock issued to each");
 
+// ---- 16. Daily report from the kiosk (Mario's is left for the phone demo) ----------
+const attendant = await signedIn(loginFor("kiosk_attendant"));
+must(
+  await attendant.schema("core").rpc("submit_vendor_report", {
+    p_client_id: crypto.randomUUID(), p_location_id: loc["Kalilangan public market kiosk"], p_report_date: manilaDay(0),
+    p_lines: [
+      { product_id: prd["Cooked balut"], ending: 4, damaged: 1, returned: 0 },
+      { product_id: prd["Penoy"], ending: 2, damaged: 0, returned: 0 },
+    ],
+    p_cash: 520, p_gcash: 60, p_concerns: "Ran out of small bags by 4 PM",
+  }),
+  "kiosk report",
+);
+console.log("✓ Daily report: Kalilangan kiosk sent today's (Mario Castro's left to send from the phone)");
+
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
   join(serverDir, "demo-credentials.md"),
