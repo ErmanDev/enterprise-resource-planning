@@ -1,4 +1,5 @@
-import { CalendarClock, ChevronLeft, ChevronRight, Globe, Plus, ScrollText, Search } from "lucide-react";
+import { Pager } from "../components/Pager";
+import { CalendarClock, Globe, Plus, ScrollText, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import DecisionForm from "../components/decisions/DecisionForm";
@@ -56,7 +57,6 @@ export default function Decisions() {
 
   const q = useDecisions({ show, category, search, page });
   const total = q.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / DECISION_PAGE));
 
   return (
     <div className="mx-auto max-w-5xl space-y-4 p-6">
@@ -172,29 +172,7 @@ export default function Decisions() {
         </ul>
       )}
 
-      {total > DECISION_PAGE && (
-        <div className="flex items-center justify-end gap-2 text-sm text-stone-600">
-          <span className="num">
-            Page {page + 1} of {pages}
-          </span>
-          <Button
-            aria-label="Previous page"
-            disabled={page === 0}
-            onClick={() => update({ page: page - 1 > 0 ? String(page - 1) : "" })}
-            className="p-1.5!"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button
-            aria-label="Next page"
-            disabled={page + 1 >= pages}
-            onClick={() => update({ page: String(page + 1) })}
-            className="p-1.5!"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      )}
+      <Pager page={page} total={total} size={DECISION_PAGE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
     </div>
   );
 }

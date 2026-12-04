@@ -1,12 +1,15 @@
 import { PackagePlus, Pencil, Store } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Input, Select } from "../components/form";
+import { Pager } from "../components/Pager";
+import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
+import { DailyReports } from "../components/vendors/DailyReports";
 import { useAuth } from "../lib/auth";
 import { formatInt } from "../lib/format";
 import { useLocations, useVendorsWithoutLocation, type LocationRow } from "../lib/setup";
 import { useOnHand, type OnHandRow } from "../lib/stock";
-import { useKioskAttendants, useUpdateOutlet } from "../lib/vendors";
+import { OUTLETS_PAGE, useKioskAttendants, useUpdateOutlet } from "../lib/vendors";
 import { RecordForm } from "./Stock";
 
 export default function Vendors() {
@@ -27,30 +30,10 @@ export default function Vendors() {
   const issueFrom = (o: LocationRow) =>
     recordable.find((l) => l.branch_id === o.branch_id && l.kind === "branch_store")?.id ?? "";
 
-  const table = (kind: "vendor" | "kiosk") => {
-    const rows = outlets.filter((o) => o.kind === kind);
-    if (rows.length === 0) return <p className="px-4 py-6 text-center text-sm text-stone-500">{kind === "vendor" ? "No vendors with a stock location yet." : "No kiosks yet."}</p>;
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-sm">
-          <thead className="text-left text-xs text-stone-500">
-            <tr className="border-b border-stone-200">
-              <th className="px-4 py-2">{kind === "vendor" ? "Vendor" : "Kiosk"}</th>
-              <th className="px-3 py-2">Selling area</th>
-              {kind === "kiosk" && <th className="px-3 py-2">Attendant</th>}
-              <th className="px-3 py-2">Stock on hand</th>
-              <th className="px-4 py-2" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-100">
-            {rows.map((o) => (
-              <OutletRow key={o.id} outlet={o} stock={stockAt.get(o.id) ?? []} canIssue={recordable.length > 0} onIssue={() => setIssueTo(o)} />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  };
+  const [tab, setTab] = useTab(vendorTabs);
+  const list = (kind: "vendor" | "kiosk") => (
+    <OutletTable kind={kind} rows={outlets.filter((o) => o.kind === kind)} stockAt={stockAt} canIssue={recordable.length > 0} onIssue={setIssueTo} />
+  );
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-6">
@@ -58,7 +41,7 @@ export default function Vendors() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Store className="size-6 text-stone-500" /> Vendors & kiosks
         </h1>
-        <p className="text-sm text-stone-500">Where each vendor and kiosk sells, who staffs each kiosk, and the stock each one carries.</p>
+        <p className="text-sm text-stone-500">Daily reports from the phone, where each vendor and kiosk sells, who staffs each kiosk, and the stock each one carries.</p>
       </header>
 
       {issueTo && (
@@ -81,21 +64,67 @@ export default function Vendors() {
         </p>
       )}
 
+      <Tabs tabs={vendorTabs} tab={tab} onTab={setTab} />
       <QueryState query={locations} isEmpty={() => false} empty={null}>
         {() => (
           <>
-            <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-              <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">Vendors</h2>
-              {table("vendor")}
-            </section>
-            <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-              <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">Kiosks</h2>
-              {table("kiosk")}
-            </section>
+            {tab === "reports" && <DailyReports outlets={outlets} />}
+            {tab === "vendors" && list("vendor")}
+            {tab === "kiosks" && list("kiosk")}
           </>
         )}
       </QueryState>
     </div>
+  );
+}
+
+const vendorTabs = [
+  { key: "reports", label: "Daily reports" },
+  { key: "vendors", label: "Vendors" },
+  { key: "kiosks", label: "Kiosks" },
+];
+
+function OutletTable({
+  kind,
+  rows,
+  stockAt,
+  canIssue,
+  onIssue,
+}: {
+  kind: "vendor" | "kiosk";
+  rows: LocationRow[];
+  stockAt: Map<string, OnHandRow[]>;
+  canIssue: boolean;
+  onIssue: (o: LocationRow) => void;
+}) {
+  const [page, setPage] = useState(0);
+  const shown = rows.slice(page * OUTLETS_PAGE, page * OUTLETS_PAGE + OUTLETS_PAGE);
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      {rows.length === 0 ? (
+        <p className="px-4 py-6 text-center text-sm text-stone-500">{kind === "vendor" ? "No vendors with a stock location yet." : "No kiosks in your branches."}</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-sm">
+            <thead className="text-left text-xs text-stone-500">
+              <tr className="border-b border-stone-200">
+                <th className="px-4 py-2">{kind === "vendor" ? "Vendor" : "Kiosk"}</th>
+                <th className="px-3 py-2">Selling area</th>
+                {kind === "kiosk" && <th className="px-3 py-2">Attendant</th>}
+                <th className="px-3 py-2">Stock on hand</th>
+                <th className="px-4 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {shown.map((o) => (
+                <OutletRow key={o.id} outlet={o} stock={stockAt.get(o.id) ?? []} canIssue={canIssue} onIssue={() => onIssue(o)} />
+              ))}
+            </tbody>
+          </table>
+          <Pager page={page} total={rows.length} size={OUTLETS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+        </div>
+      )}
+    </section>
   );
 }
 

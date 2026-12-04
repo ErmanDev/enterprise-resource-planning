@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, KeyRound, Search, UserPlus, Users } from "lucide-react";
+import { Pager } from "../components/Pager";
+import { KeyRound, Search, UserPlus, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import StatusBadge from "../components/employees/StatusBadge";
-import { Button, buttonClass, Input, Select } from "../components/form";
+import { buttonClass, Input, Select } from "../components/form";
 import { Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { PAGE_SIZE, useEmployees, useOptions } from "../lib/employees";
@@ -42,7 +43,6 @@ export default function Employees() {
 
   const q = useEmployees({ search, branch, status, page });
   const total = q.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-4 p-6">
@@ -162,29 +162,7 @@ export default function Employees() {
         )}
       </div>
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-end gap-2 text-sm text-stone-600">
-          <span className="num">
-            Page {page + 1} of {pages}
-          </span>
-          <Button
-            aria-label="Previous page"
-            disabled={page === 0}
-            onClick={() => update({ page: page - 1 > 0 ? String(page - 1) : "" })}
-            className="p-1.5!"
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          <Button
-            aria-label="Next page"
-            disabled={page + 1 >= pages}
-            onClick={() => update({ page: String(page + 1) })}
-            className="p-1.5!"
-          >
-            <ChevronRight className="size-4" />
-          </Button>
-        </div>
-      )}
+      <Pager page={page} total={total} size={PAGE_SIZE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
     </div>
   );
 }

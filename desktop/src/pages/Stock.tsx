@@ -2,14 +2,16 @@ import { Boxes, ClipboardCheck, Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
 import { CountForm, CountsList, DaySummary } from "../components/stock/Counts";
-import { Badge, ErrorNote, QueryState } from "../components/ui";
+import { Pager } from "../components/Pager";
+import { Tabs, useTab } from "../components/Tabs";
+import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, timeAgo, todayIso } from "../lib/format";
 import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
-import { HISTORY_LIMIT, movementLabel, movesStock, useOnHand, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
+import { movementLabel, movesStock, STOCK_PAGE, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
-const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber" } as const;
+const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green" } as const;
 
 const kindHint: Partial<Record<MovementKind, string>> = {
   opening: "First count of a product at this location.",
@@ -31,8 +33,7 @@ export default function Stock() {
   const [locationId, setLocationId] = useState("");
   const [recording, setRecording] = useState(false);
   const [counting, setCounting] = useState(false);
-  const onHand = useOnHand(locationId);
-  const history = useStockHistory(locationId);
+  const [tab, setTab] = useTab(stockTabs);
 
   const open = (locations.data ?? []).filter((l) => l.is_active);
   const viewable = open.filter((l) => canFor("stock.view", l.branch_id));
@@ -72,100 +73,126 @@ export default function Stock() {
       {recording && <RecordForm locations={recordable} destinations={open} defaultLocation={locationId} onClose={() => setRecording(false)} />}
       {counting && <CountForm locations={countable} defaultLocation={locationId} onClose={() => setCounting(false)} />}
 
-      <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">On hand</h2>
-        <QueryState query={onHand} isEmpty={(d) => d.length === 0} empty="No stock recorded here yet.">
-          {(rows) => (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="text-left text-xs text-stone-500">
-                  <tr className="border-b border-stone-200">
-                    <th className="px-4 py-2">Location</th>
-                    <th className="px-3 py-2">Product</th>
-                    <th className="px-3 py-2 text-right">On hand</th>
-                    <th className="px-4 py-2">Last change</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {rows.map((r) => (
-                    <tr key={`${r.location_id}-${r.product_id}`} className={r.qty === 0 ? "text-stone-500" : ""}>
-                      <td className="px-4 py-2">
-                        {r.location_name}
-                        <span className="block text-xs text-stone-500">{r.branch_name}</span>
-                      </td>
-                      <td className="px-3 py-2">{r.product_name}</td>
-                      <td className="num px-3 py-2 text-right font-medium">
-                        {formatInt(r.qty)} <span className="text-xs font-normal text-stone-500">{r.unit}</span>
-                      </td>
-                      <td className="px-4 py-2 text-xs text-stone-500">{timeAgo(r.last_movement_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </QueryState>
-      </section>
-
-      {locationId && <DaySummary locationId={locationId} />}
-
-      <CountsList locationId={locationId} />
-
-      <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <h2 className="border-b border-stone-100 px-4 py-3 text-sm font-semibold">History</h2>
-        <QueryState query={history} isEmpty={(d) => d.length === 0} empty="No stock changes yet.">
-          {(rows) => (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-sm">
-                <thead className="text-left text-xs text-stone-500">
-                  <tr className="border-b border-stone-200">
-                    <th className="px-4 py-2">Date</th>
-                    <th className="px-3 py-2">Type</th>
-                    <th className="px-3 py-2">Location</th>
-                    <th className="px-3 py-2">Product</th>
-                    <th className="px-3 py-2 text-right">Change</th>
-                    <th className="px-4 py-2">Note</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {rows.map((r) => (
-                    <tr key={r.id}>
-                      <td className="px-4 py-2">
-                        {formatDate(r.occurred_on)}
-                        <span className="num block text-xs text-stone-500">{r.ref_no}</span>
-                      </td>
-                      <td className="px-3 py-2">
-                        <Badge tone={kindTone[r.kind]}>{movementLabel[r.kind]}</Badge>
-                      </td>
-                      <td className="px-3 py-2">
-                        {r.location_name}
-                        {r.other_location_name && (
-                          <span className="block text-xs text-stone-500">
-                            {r.qty < 0 ? "to" : "from"} {r.other_location_name}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2">{r.product_name}</td>
-                      <td className={`num px-3 py-2 text-right font-medium ${r.qty < 0 ? "text-red-700" : "text-emerald-700"}`}>
-                        {r.qty > 0 ? "+" : "−"}
-                        {formatInt(Math.abs(r.qty))}
-                      </td>
-                      <td className="px-4 py-2 text-xs text-stone-500">
-                        {r.note}
-                        {r.recorded_by && <span className="block">By {r.recorded_by}</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {rows.length === HISTORY_LIMIT && (
-                <p className="border-t border-stone-100 px-4 py-2 text-xs text-stone-500">Showing the latest {HISTORY_LIMIT} changes. Pick a location to see its own.</p>
-              )}
-            </div>
-          )}
-        </QueryState>
-      </section>
+      <Tabs tabs={stockTabs} tab={tab} onTab={setTab} />
+      {/* Keyed by location so a list goes back to page 1 when the location changes. */}
+      {tab === "on-hand" && <OnHandList key={locationId} locationId={locationId} />}
+      {tab === "day" &&
+        (locationId ? (
+          <DaySummary locationId={locationId} />
+        ) : (
+          <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+            <Empty>Pick a location above to see its day.</Empty>
+          </section>
+        ))}
+      {tab === "counts" && <CountsList key={locationId} locationId={locationId} />}
+      {tab === "history" && <HistoryList key={locationId} locationId={locationId} />}
     </div>
+  );
+}
+
+const stockTabs = [
+  { key: "on-hand", label: "On hand" },
+  { key: "day", label: "Day summary" },
+  { key: "counts", label: "Physical counts" },
+  { key: "history", label: "History" },
+];
+
+function OnHandList({ locationId }: { locationId: string }) {
+  const [page, setPage] = useState(0);
+  const onHand = useOnHandPage(locationId, page);
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <QueryState query={onHand} isEmpty={(d) => d.rows.length === 0} empty="No stock recorded here yet.">
+        {({ rows, total }) => (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead className="text-left text-xs text-stone-500">
+                <tr className="border-b border-stone-200">
+                  <th className="px-4 py-2">Location</th>
+                  <th className="px-3 py-2">Product</th>
+                  <th className="px-3 py-2 text-right">On hand</th>
+                  <th className="px-4 py-2">Last change</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {rows.map((r) => (
+                  <tr key={`${r.location_id}-${r.product_id}`} className={r.qty === 0 ? "text-stone-500" : ""}>
+                    <td className="px-4 py-2">
+                      {r.location_name}
+                      <span className="block text-xs text-stone-500">{r.branch_name}</span>
+                    </td>
+                    <td className="px-3 py-2">{r.product_name}</td>
+                    <td className="num px-3 py-2 text-right font-medium">
+                      {formatInt(r.qty)} <span className="text-xs font-normal text-stone-500">{r.unit}</span>
+                    </td>
+                    <td className="px-4 py-2 text-xs text-stone-500">{timeAgo(r.last_movement_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          </div>
+        )}
+      </QueryState>
+    </section>
+  );
+}
+
+function HistoryList({ locationId }: { locationId: string }) {
+  const [page, setPage] = useState(0);
+  const history = useStockHistory(locationId, page);
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <QueryState query={history} isEmpty={(d) => d.rows.length === 0} empty="No stock changes yet.">
+        {({ rows, total }) => (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] text-sm">
+              <thead className="text-left text-xs text-stone-500">
+                <tr className="border-b border-stone-200">
+                  <th className="px-4 py-2">Date</th>
+                  <th className="px-3 py-2">Type</th>
+                  <th className="px-3 py-2">Location</th>
+                  <th className="px-3 py-2">Product</th>
+                  <th className="px-3 py-2 text-right">Change</th>
+                  <th className="px-4 py-2">Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="px-4 py-2">
+                      {formatDate(r.occurred_on)}
+                      <span className="num block text-xs text-stone-500">{r.ref_no}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone={kindTone[r.kind]}>{movementLabel[r.kind]}</Badge>
+                    </td>
+                    <td className="px-3 py-2">
+                      {r.location_name}
+                      {r.other_location_name && (
+                        <span className="block text-xs text-stone-500">
+                          {r.qty < 0 ? "to" : "from"} {r.other_location_name}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">{r.product_name}</td>
+                    <td className={`num px-3 py-2 text-right font-medium ${r.qty < 0 ? "text-red-700" : "text-emerald-700"}`}>
+                      {r.qty > 0 ? "+" : "−"}
+                      {formatInt(Math.abs(r.qty))}
+                    </td>
+                    <td className="px-4 py-2 text-xs text-stone-500">
+                      {r.note}
+                      {r.recorded_by && <span className="block">By {r.recorded_by}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          </div>
+        )}
+      </QueryState>
+    </section>
   );
 }
 
@@ -200,7 +227,7 @@ export function RecordForm({
 
   const branchId = locations.find((l) => l.id === locationId)?.branch_id ?? null;
   const kinds = (Object.keys(movementLabel) as MovementKind[]).filter((k) =>
-    k === "count" ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
+    k === "count" || k === "sale" ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
   );
   const kind = kinds.includes(picked) ? picked : kinds[0];
   const moves = movesStock(kind);

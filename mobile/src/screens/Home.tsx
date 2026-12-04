@@ -6,6 +6,7 @@ import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
 import ApprovalsCard from "./ApprovalsCard";
+import DailyReportCard from "./DailyReportCard";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 const attendanceLabel: Record<AttendanceStatus, string> = {
@@ -38,7 +39,7 @@ interface TaskRow {
   assigned_by_name: string | null;
 }
 
-/** Everything a staff member does on the phone: clock in/out and work through their open tasks. */
+/** Everything a staff member does on the phone: the vendor daily report, clock in/out, and their open tasks. */
 export default function Home() {
   const { profile, canApprove, signOut } = useAuth();
   const me = profile?.employee_id;
@@ -116,6 +117,8 @@ export default function Home() {
         </View>
 
         {error && <ErrorText>{error}</ErrorText>}
+
+        {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
 
         {canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
 
