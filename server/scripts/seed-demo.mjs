@@ -424,13 +424,13 @@ const useFor = {
   branch_manager: [D, "Sales: ring up a sale or take a return at the Valencia store; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
-  production_supervisor: [D, "Stock (view)"],
-  procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance"],
+  production_supervisor: [D, "Production: incubators, load eggs, candle a batch; Stock (view)"],
+  procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Suppliers: receive a delivery and note broken eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
   finance_staff: [D, "Collections: record money received, see what's short"],
-  production_staff: [P, "Clock in/out, tasks"],
+  production_staff: [DP, "Desktop: load eggs, candle the batch due today · Phone: clock in/out, tasks"],
   cooking_staff: [P, "Clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
@@ -604,6 +604,36 @@ await delivery("Pangantucan Egg Traders", -1, [["Fresh duck egg", 300, 5, 8.5]])
 await delivery("Dalisay Duck Farm", 0, [["Fresh duck egg", 500, 12], ["Raw balut", 100, 0]], "Two trays cracked");
 await delivery("Sumilao Duck Raisers Association", 0, [["Fresh duck egg", 240, 18]], "Loose packing, many cracked");
 console.log("✓ Procurement: 3 agreed prices, 3 deliveries (35 eggs broken on arrival)");
+
+// ---- 20. Incubation: incubators by the production supervisor, batches by production staff ---
+const prodSup = await signedIn(loginFor("production_supervisor"));
+must(
+  await prodSup.schema("core").from("incubators").insert([
+    { name: "Incubator 1", location_id: loc["Production area"], capacity: 1500 },
+    { name: "Incubator 2", location_id: loc["Production area"], capacity: 1500 },
+  ]),
+  "incubators",
+);
+const inc = Object.fromEntries(must(await prodSup.schema("core").from("incubators").select("id, name"), "incubators").map((r) => [r.name, r.id]));
+const prodStaff = await signedIn(loginFor("production_staff"));
+const loadBatch = async (incubator, supplier, eggs, offset, note = null) =>
+  must(
+    await prodStaff.schema("core").rpc("load_batch", {
+      p_incubator_id: inc[incubator], p_supplier_id: sup[supplier], p_location_id: loc["Main warehouse"],
+      p_product_id: prd["Fresh duck egg"], p_eggs: eggs, p_loaded_on: manilaDay(offset), p_note: note,
+    }),
+    `batch ${incubator}`,
+  );
+const firstBatch = await loadBatch("Incubator 1", "Dalisay Duck Farm", 1000, -7, "Morning load");
+await loadBatch("Incubator 2", "Sumilao Duck Raisers Association", 400, -2);
+await loadBatch("Incubator 1", "Dalisay Duck Farm", 300, 0);
+must(
+  await prodStaff.schema("core").rpc("record_candling", {
+    p_batch_id: firstBatch.id, p_candled_on: manilaDay(0), p_infertile: 85, p_dead: 12, p_note: "Clear eggs set aside for penoy",
+  }),
+  "candling",
+);
+console.log("✓ Incubation: 2 incubators, 3 batches (1,700 eggs), first batch candled on day 7 (85 infertile, 12 dead)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

@@ -37,6 +37,7 @@ tests/
   pos_smoke.sql                   counter and kiosk sales, price kept per sale, POS with daily reports and collections (rolled back)
   returns_smoke.sql               returns: resell or damaged, refunds at the sale price, net sales in collections (rolled back)
   procurement_smoke.sql           supplier prices, deliveries with broken eggs, supplier performance (rolled back)
+  incubation_smoke.sql            incubators, loading eggs into batches, candling (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -101,6 +102,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/settleme
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/pos_smoke.sql                  # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/returns_smoke.sql              # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/procurement_smoke.sql          # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/incubation_smoke.sql           # after seed:demo
 ```
 
 ## Deploying to the cloud project
