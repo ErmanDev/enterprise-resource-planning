@@ -7,6 +7,7 @@ import { flushSales, queueSale, waitingSales } from "../lib/saleOutbox";
 import { core } from "../lib/supabase";
 import { clockTime, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
+import ReturnSale from "./ReturnSale";
 
 interface Kiosk {
   id: string;
@@ -29,7 +30,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [waiting, setWaiting] = useState<OutgoingSale[]>([]);
-  const [today, setToday] = useState<{ sales: number; total: number } | null>(null);
+  const [today, setToday] = useState<{ sales: number; total: number; refunded: number } | null>(null);
   const [cart, setCart] = useState<Cart>({});
   const [cashIn, setCashIn] = useState("");
   const [gcash, setGcash] = useState("");
@@ -37,6 +38,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [returning, setReturning] = useState(false);
 
   const refresh = useCallback(async () => {
     const flushed = await flushSales(me);
@@ -76,8 +78,8 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
     setProducts(p.data as PosProduct[]);
     setFetchedAt(at);
     await write(key("pos", mine.id), { rows: p.data, at });
-    const d = t.data as { sales: number; total: number };
-    setToday({ sales: d.sales, total: Number(d.total) });
+    const d = t.data as { sales: number; total: number; refunded: number };
+    setToday({ sales: d.sales, total: Number(d.total), refunded: Number(d.refunded) });
   }, [me]);
 
   useEffect(() => {
@@ -122,7 +124,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
     <Card title={`Sell · ${kiosk.name}`}>
       {error && <ErrorText>{error}</ErrorText>}
       <Text style={s.small}>
-        {today ? `Today: ${today.sales} sale${today.sales === 1 ? "" : "s"} · ${peso(today.total)}` : "Today: …"}
+        {today ? `Today: ${today.sales} sale${today.sales === 1 ? "" : "s"} · ${peso(today.total)}${today.refunded ? ` · ${peso(today.refunded)} refunded` : ""}` : "Today: …"}
         {waiting.length ? ` · ${waiting.length} waiting to send` : ""}
       </Text>
       {done && <Text style={s.ok}>{done}</Text>}
@@ -180,6 +182,20 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
         </View>
       )}
       {offline && fetchedAt && <Text style={s.small}>{`You're offline. Stock and prices as of ${clockTime(fetchedAt)}.`}</Text>}
+      {returning ? (
+        <ReturnSale
+          kioskId={kiosk.id}
+          onClose={() => setReturning(false)}
+          onReturned={(msg) => {
+            setReturning(false);
+            setDone(msg);
+            void refresh();
+            onSold();
+          }}
+        />
+      ) : (
+        <Button label="Return a sale" onPress={() => setReturning(true)} />
+      )}
     </Card>
   );
 }

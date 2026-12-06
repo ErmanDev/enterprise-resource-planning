@@ -421,7 +421,7 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Sales: ring up a sale at the Valencia store; staff, attendance, stock, counts, issue stock to vendors, collections"],
+  branch_manager: [D, "Sales: ring up a sale or take a return at the Valencia store; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Stock (view)"],
@@ -434,7 +434,7 @@ const useFor = {
   cooking_staff: [P, "Clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
-  kiosk_attendant: [P, "Sell at the kiosk (works offline), daily report, clock in/out, tasks"],
+  kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
   vendor: [P, "Today's report (works offline), clock in/out, tasks"],
   delivery_driver: [P, "Clock in/out, tasks"],
 };
@@ -566,9 +566,17 @@ const sale = async (lines, cash, gcash) =>
     "sale",
   );
 await sale([["Cooked balut", 3]], 66, 0);
-await sale([["Cooked balut", 2], ["Penoy", 2]], 0, 80);
+const gcashSale = await sale([["Cooked balut", 2], ["Penoy", 2]], 0, 80);
 await sale([["Penoy", 1]], 18, 0);
-console.log("✓ Sales: 3 counter sales at the Valencia store (₱164: ₱84 cash, ₱80 GCash)");
+must(
+  await bm.schema("core").rpc("record_return", {
+    p_client_id: crypto.randomUUID(), p_sale_id: gcashSale.id,
+    p_lines: [{ product_id: prd["Penoy"], qty: 1, condition: "damaged" }],
+    p_refund_cash: 0, p_refund_gcash: 18, p_reason: "Customer found it spoiled",
+  }),
+  "return",
+);
+console.log("✓ Sales: 3 counter sales at the Valencia store (₱164), 1 spoiled penoy returned (₱18 back by GCash)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

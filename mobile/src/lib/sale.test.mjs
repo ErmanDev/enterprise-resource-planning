@@ -39,3 +39,14 @@ test("an outgoing sale lists only products in the cart", () => {
   assert.deepEqual(s.lines, [{ product_id: "b", qty: 2 }]);
   assert.equal(s.total, 40);
 });
+
+test("a return refunds at the sale's price and flags more than is left", async () => {
+  const { returnTotal, toReturnLines } = await import("./sale.ts");
+  const items = [
+    { product_id: "b", product_name: "Cooked balut", qty: 3, unit_price: 20, returned: 1 },
+    { product_id: "p", product_name: "Penoy", qty: 1, unit_price: 18, returned: 0 },
+  ];
+  assert.deepEqual(returnTotal(items, { b: { qty: 2, damaged: false }, p: { qty: 1, damaged: true } }), { total: 58, over: [] });
+  assert.deepEqual(returnTotal(items, { b: { qty: 3, damaged: false } }).over, ["Cooked balut"]);
+  assert.deepEqual(toReturnLines({ b: { qty: 2, damaged: false }, p: { qty: 0, damaged: true } }), [{ product_id: "b", qty: 2, condition: "resell" }]);
+});

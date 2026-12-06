@@ -1,12 +1,12 @@
-import { Minus, Plus, ShoppingCart } from "lucide-react";
+import { Minus, Plus, ShoppingCart, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
-import { Empty, ErrorNote, QueryState } from "../components/ui";
+import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { formatInt, formatPeso, todayIso } from "../lib/format";
-import { newSaleId, SALES_PAGE, usePosProducts, useRecordSale, useSales, useSalesTotals, type PosProduct } from "../lib/sales";
+import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
+import { newSaleId, SALES_PAGE, usePosProducts, useRecordReturn, useRecordSale, useSales, useSalesTotals, type PosProduct, type ReturnCondition, type SaleRow } from "../lib/sales";
 import { useLocations, type LocationRow } from "../lib/setup";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
@@ -25,6 +25,7 @@ export default function Sales() {
   const [sellAt, setSellAt] = useState("");
   const [listAt, setListAt] = useState("");
   const [day, setDay] = useState(todayIso());
+  const [receipt, setReceipt] = useState("");
   const store = sellable.find((l) => l.id === sellAt) ?? sellable[0];
 
   return (
@@ -47,6 +48,7 @@ export default function Sales() {
         )}
         {tab === "sales" && (
           <>
+            <Input aria-label="Find receipt" placeholder="Find receipt, e.g. SALE-0001" className="w-56!" value={receipt} onChange={(e) => setReceipt(e.target.value)} />
             <Select aria-label="Location" className="w-64!" value={listAt} onChange={(e) => setListAt(e.target.value)}>
               <option value="">All locations</option>
               {viewable.map((l) => (
@@ -55,7 +57,7 @@ export default function Sales() {
                 </option>
               ))}
             </Select>
-            <Input aria-label="Day" type="date" max={todayIso()} className="w-auto!" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
+            <Input aria-label="Day" type="date" max={todayIso()} className="w-auto!" disabled={!!receipt.trim()} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} />
           </>
         )}
       </header>
@@ -63,7 +65,7 @@ export default function Sales() {
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
       {/* Keyed so the cart and the page reset when the location or day changes. */}
       {tab === "sell" && store && <Register key={store.id} location={store} />}
-      {tab === "sales" && <SalesDay key={`${day}-${listAt}`} day={day} locationId={listAt} />}
+      {tab === "sales" && <SalesDay key={`${day}-${listAt}-${receipt.trim()}`} day={day} locationId={listAt} receipt={receipt.trim()} />}
     </div>
   );
 }
@@ -272,18 +274,26 @@ function Register({ location }: { location: LocationRow }) {
   );
 }
 
-function SalesDay({ day, locationId }: { day: string; locationId: string }) {
+function SalesDay({ day, locationId, receipt }: { day: string; locationId: string; receipt: string }) {
+  const { canFor } = useAuth();
   const [page, setPage] = useState(0);
+  const [returning, setReturning] = useState<SaleRow | null>(null);
   const totals = useSalesTotals(day, locationId);
-  const list = useSales(day, locationId, page);
+  const list = useSales(day, locationId, page, receipt);
   const t = totals.data;
+  const weekAgo = new Date(Date.parse(todayIso()) - 7 * 86_400_000).toISOString().slice(0, 10);
+  const canReturn = (r: SaleRow) => canFor("sales.record", r.branch_id) && r.sold_on >= weekAgo && r.items.some((i) => i.qty > i.returned);
+
+  if (returning) return <ReturnForm sale={returning} onDone={() => setReturning(null)} />;
+
   return (
     <>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-5 gap-3">
         {[
-          { label: "Sales", value: t ? formatInt(t.count) : "…" },
-          { label: "Total", value: t ? formatPeso(t.total) : "…" },
-          { label: "Cash", value: t ? formatPeso(t.cash) : "…" },
+          { label: receipt ? `Sales on ${formatDate(day)}` : "Sales", value: t ? formatInt(t.count) : "…" },
+          { label: "Sold", value: t ? formatPeso(t.total) : "…" },
+          { label: t?.returns ? `Refunded (${t.returns} return${t.returns === 1 ? "" : "s"})` : "Refunded", value: t ? formatPeso(t.refunded) : "…" },
+          { label: "Cash on hand", value: t ? formatPeso(t.cash) : "…" },
           { label: "GCash", value: t ? formatPeso(t.gcash) : "…" },
         ].map((x) => (
           <div key={x.label} className="rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
@@ -293,7 +303,7 @@ function SalesDay({ day, locationId }: { day: string; locationId: string }) {
         ))}
       </div>
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <QueryState query={list} isEmpty={(d) => d.rows.length === 0} empty="No sales on this day.">
+        <QueryState query={list} isEmpty={(d) => d.rows.length === 0} empty={receipt ? `No sale ${receipt.toUpperCase()} that you can see.` : "No sales on this day."}>
           {({ rows, total }) => (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-sm">
@@ -303,7 +313,8 @@ function SalesDay({ day, locationId }: { day: string; locationId: string }) {
                     <th className="px-3 py-2">At</th>
                     <th className="px-3 py-2">Items</th>
                     <th className="px-3 py-2">Paid</th>
-                    <th className="px-4 py-2 text-right">Total</th>
+                    <th className="px-3 py-2 text-right">Total</th>
+                    <th className="px-4 py-2" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -312,6 +323,7 @@ function SalesDay({ day, locationId }: { day: string; locationId: string }) {
                       <td className="px-4 py-2">
                         {r.ref_no}
                         <span className="block text-xs text-stone-500">
+                          {r.sold_on !== todayIso() ? `${formatDate(r.sold_on)} ` : ""}
                           {clock(r.sold_at)}
                           {r.sold_by ? ` · ${r.sold_by}` : ""}
                         </span>
@@ -324,7 +336,17 @@ function SalesDay({ day, locationId }: { day: string; locationId: string }) {
                       <td className="px-3 py-2 text-xs text-stone-600">
                         {[Number(r.cash) ? `${formatPeso(Number(r.cash))} cash` : null, Number(r.gcash) ? `${formatPeso(Number(r.gcash))} GCash` : null].filter(Boolean).join(" + ")}
                       </td>
-                      <td className="num px-4 py-2 text-right font-medium">{formatPeso(Number(r.total))}</td>
+                      <td className="num px-3 py-2 text-right font-medium">
+                        {formatPeso(Number(r.total))}
+                        {Number(r.returned) > 0 && <span className="block text-xs font-normal text-red-700">−{formatPeso(Number(r.returned))} returned</span>}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        {canReturn(r) && (
+                          <Button variant="ghost" className="text-xs" aria-label={`Return items from ${r.ref_no}`} onClick={() => setReturning(r)}>
+                            <Undo2 className="size-3.5" /> Return
+                          </Button>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -335,5 +357,134 @@ function SalesDay({ day, locationId }: { day: string; locationId: string }) {
         </QueryState>
       </section>
     </>
+  );
+}
+
+/** Take back items from one sale: what can be sold again, what is damaged, and the refund. */
+function ReturnForm({ sale, onDone }: { sale: SaleRow; onDone: () => void }) {
+  const record = useRecordReturn();
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [gcash, setGcash] = useState("");
+  const [reason, setReason] = useState("");
+  const [clientId] = useState(newSaleId);
+  const [done, setDone] = useState<{ ref_no: string; total: number; cash: number } | null>(null);
+
+  const key = (id: string, c: ReturnCondition) => `${id}:${c}`;
+  const num = (id: string, c: ReturnCondition) => money(qty[key(id, c)] ?? "");
+  const items = sale.items.map((i) => ({ ...i, left: i.qty - i.returned, back: num(i.product_id, "resell") + num(i.product_id, "damaged") }));
+  const total = Math.round(items.reduce((s, i) => s + i.back * Number(i.unit_price), 0) * 100) / 100;
+  const g = money(gcash);
+  const cash = Math.max(Math.round((total - g) * 100) / 100, 0);
+  const over = items.filter((i) => i.back > i.left).map((i) => i.product_name);
+  const problem = over.length ? `More than is left of the sale: ${over.join(", ")}.` : g > total + 0.005 ? "GCash is more than the refund." : null;
+  const ready = total > 0 && !problem && reason.trim() !== "";
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!ready) return;
+    const lines = items.flatMap((i) =>
+      (["resell", "damaged"] as const).filter((c) => num(i.product_id, c) > 0).map((c) => ({ product_id: i.product_id, qty: num(i.product_id, c), condition: c })),
+    );
+    const r = await record.mutateAsync({ clientId, saleId: sale.id, lines, cash, gcash: g, reason: reason.trim() });
+    setDone({ ref_no: r.ref_no, total, cash });
+  }
+
+  if (done) {
+    return (
+      <section aria-label="Return saved" className="mx-auto max-w-md space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
+        <h2 className="text-lg font-semibold">Returned · {done.ref_no}</h2>
+        <p className="text-sm">
+          Refund {formatPeso(done.total)} for {sale.ref_no}
+          {done.cash > 0 ? `: hand back ${formatPeso(done.cash)} cash` : ""}
+          {done.total - done.cash > 0.005 ? `${done.cash > 0 ? " and" : ":"} send ${formatPeso(done.total - done.cash)} by GCash` : ""}.
+        </p>
+        <Button variant="primary" className="w-full" autoFocus onClick={onDone}>
+          Back to sales
+        </Button>
+      </section>
+    );
+  }
+
+  return (
+    <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} aria-label={`Return items from ${sale.ref_no}`} className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+      <header className="flex items-start gap-3">
+        <div className="flex-1">
+          <h2 className="font-semibold">Return items from {sale.ref_no}</h2>
+          <p className="text-xs text-stone-500">
+            {sale.location_name} · {formatDate(sale.sold_on)} {clock(sale.sold_at)}
+            {sale.sold_by ? ` · sold by ${sale.sold_by}` : ""} · paid {formatPeso(Number(sale.total))}
+          </p>
+        </div>
+        {sale.returns.map((r) => (
+          <Badge key={r.ref_no} tone="amber">
+            {r.ref_no}: −{formatPeso(Number(r.total))}
+          </Badge>
+        ))}
+      </header>
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-stone-500">
+          <tr className="border-b border-stone-200">
+            <th className="py-2">Product</th>
+            <th className="px-3 py-2 text-right">Sold</th>
+            <th className="px-3 py-2 text-right">Already back</th>
+            <th className="px-3 py-2">Back, can sell again</th>
+            <th className="px-3 py-2">Back, damaged</th>
+            <th className="py-2 text-right">Refund</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-stone-100">
+          {items.map((i) => (
+            <tr key={i.product_id}>
+              <td className="py-2">
+                {i.product_name}
+                <span className="block text-xs text-stone-500">@ {formatPeso(Number(i.unit_price))}</span>
+              </td>
+              <td className="num px-3 py-2 text-right">{i.qty}</td>
+              <td className="num px-3 py-2 text-right">{i.returned}</td>
+              {(["resell", "damaged"] as const).map((c) => (
+                <td key={c} className="px-3 py-2">
+                  <Input
+                    aria-label={`${c === "resell" ? "Can sell again" : "Damaged"}, ${i.product_name}`}
+                    type="number"
+                    min={0}
+                    max={i.left}
+                    step={1}
+                    className="w-24!"
+                    disabled={i.left <= 0}
+                    value={qty[key(i.product_id, c)] ?? ""}
+                    onChange={(e) => setQty({ ...qty, [key(i.product_id, c)]: e.target.value })}
+                  />
+                </td>
+              ))}
+              <td className="num py-2 text-right">{i.back ? formatPeso(i.back * Number(i.unit_price)) : ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="grid grid-cols-3 gap-3">
+        <label className="text-xs text-stone-500">
+          Refund by GCash
+          <Input type="number" min={0} step="0.01" value={gcash} onChange={(e) => setGcash(e.target.value)} />
+        </label>
+        <label className="col-span-2 text-xs text-stone-500">
+          Reason
+          <Input required placeholder="Why the items came back (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </label>
+      </div>
+      <p className="text-sm">
+        Refund <span className="num font-semibold">{formatPeso(total)}</span>
+        {total > 0 && <span className="text-stone-500"> · hand back {formatPeso(cash)} cash{g > 0 ? ` and ${formatPeso(g)} by GCash` : ""}</span>}
+      </p>
+      {problem && <p className="text-sm text-red-700">{problem}</p>}
+      {record.error && <ErrorNote error={record.error} />}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" disabled={!ready} busy={record.isPending}>
+          Save return
+        </Button>
+        <Button type="button" variant="ghost" onClick={onDone}>
+          Back
+        </Button>
+      </div>
+    </form>
   );
 }
