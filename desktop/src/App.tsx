@@ -21,6 +21,7 @@ import Stock from "./pages/Stock";
 import Vendors from "./pages/Vendors";
 import Collections from "./pages/Collections";
 import Sales from "./pages/Sales";
+import Production from "./pages/Production";
 import Suppliers from "./pages/Suppliers";
 import Setup from "./pages/Setup";
 import TaskDetail from "./pages/TaskDetail";
@@ -56,6 +57,7 @@ export default function App() {
         <Route path="products/:id" element={<ProductDetail />} />
         <Route path="stock" element={<Stock />} />
         <Route path="suppliers" element={<Suppliers />} />
+        <Route path="production" element={<Production />} />
         <Route path="vendors" element={<Vendors />} />
         <Route path="sales" element={<Sales />} />
         <Route path="collections" element={<Collections />} />
