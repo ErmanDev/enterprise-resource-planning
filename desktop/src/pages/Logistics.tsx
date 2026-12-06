@@ -2,6 +2,7 @@ import { Plus, Route } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
+import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, todayIso } from "../lib/format";
@@ -14,18 +15,46 @@ import {
   useDispatches,
   useDispatchOut,
   useDrivers,
+  useAddVehicle,
+  useReceiveDelivery,
+  useSetVehicleActive,
+  useVehicles,
   type DispatchRow,
 } from "../lib/logistics";
 import { useProducts } from "../lib/products";
 import { useLocations } from "../lib/setup";
 import { useOnHand } from "../lib/stock";
 
+const tabs = [
+  { key: "deliveries", label: "Deliveries" },
+  { key: "vehicles", label: "Vehicles" },
+];
+
 export default function Logistics() {
+  const [tab, setTab] = useTab(tabs);
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 p-6">
+      <header>
+        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+          <Route className="size-6 text-stone-500" /> Logistics
+        </h1>
+        <p className="text-sm text-stone-500">
+          Deliveries from the warehouse and cooking area to stores, kiosks and vendors. Goods on the road are held In transit until someone at the
+          destination counts them in.
+        </p>
+      </header>
+      <Tabs tabs={tabs} tab={tab} onTab={setTab} />
+      {tab === "deliveries" ? <Deliveries /> : <Vehicles />}
+    </div>
+  );
+}
+
+function Deliveries() {
   const { can } = useAuth();
   const canDispatch = can("logistics.dispatch");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(0);
-  const [mode, setMode] = useState<"list" | "assign" | DispatchRow>("list");
+  const [mode, setMode] = useState<"list" | "assign" | { kind: "cancel" | "receive"; d: DispatchRow }>("list");
   const [saved, setSaved] = useState<string | null>(null);
   const list = useDispatches(status, page);
   const out = useDispatchOut();
@@ -37,18 +66,15 @@ export default function Logistics() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <Route className="size-6 text-stone-500" /> Logistics
-        </h1>
-        <p className="text-sm text-stone-500">Deliveries from the warehouse and cooking area to stores, kiosks and vendors. Goods on the road are held In transit until received.</p>
-      </header>
-
+    <>
       {mode === "assign" ? (
         <AssignForm onDone={done} />
       ) : mode !== "list" ? (
-        <CancelForm delivery={mode} onDone={done} />
+        mode.kind === "cancel" ? (
+          <CancelForm delivery={mode.d} onDone={done} />
+        ) : (
+          <ReceiveForm delivery={mode.d} onDone={done} />
+        )
       ) : (
         <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
           <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
@@ -105,7 +131,10 @@ export default function Logistics() {
                           {d.from_name} → {d.to_name}
                           {d.note && <span className="block text-xs text-stone-500">{d.note}</span>}
                         </td>
-                        <td className="px-3 py-2">{d.driver_name}</td>
+                        <td className="px-3 py-2">
+                          {d.driver_name}
+                          {d.plate_no && <span className="block text-xs text-stone-500">{d.plate_no}</span>}
+                        </td>
                         <td className="px-3 py-2">
                           {d.lines.map((l) => (
                             <span key={l.product_id} className="block">
@@ -116,6 +145,13 @@ export default function Logistics() {
                         <td className="px-3 py-2">
                           <Badge tone={dispatchTone[d.status]}>{dispatchLabel[d.status]}</Badge>
                           {d.cancel_reason && <span className="block text-xs text-stone-500">{d.cancel_reason}</span>}
+                          {d.status === "received" && (
+                            <span className={`block text-xs ${d.short ? "text-red-700" : "text-stone-500"}`}>
+                              {d.short ? `${formatInt(d.short)} short · ` : "All arrived · "}
+                              {d.received_by}
+                            </span>
+                          )}
+                          {d.receive_note && <span className="block text-xs text-stone-500">{d.receive_note}</span>}
                         </td>
                         <td className="space-x-1 whitespace-nowrap px-4 py-2 text-right">
                           {canDispatch && d.status === "assigned" && d.planned_on <= today && (
@@ -129,8 +165,13 @@ export default function Logistics() {
                             </Button>
                           )}
                           {canDispatch && d.status === "assigned" && (
-                            <Button variant="ghost" aria-label={`Cancel ${d.ref_no}`} onClick={() => setMode(d)}>
+                            <Button variant="ghost" aria-label={`Cancel ${d.ref_no}`} onClick={() => setMode({ kind: "cancel", d })}>
                               Cancel
+                            </Button>
+                          )}
+                          {d.status === "dispatched" && d.can_receive && (
+                            <Button variant="primary" aria-label={`Receive ${d.ref_no}`} onClick={() => setMode({ kind: "receive", d })}>
+                              Receive
                             </Button>
                           )}
                         </td>
@@ -144,7 +185,7 @@ export default function Logistics() {
           </QueryState>
         </section>
       )}
-    </div>
+    </>
   );
 }
 
@@ -153,6 +194,8 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
   const locations = (useLocations().data ?? []).filter((l) => l.is_active && l.kind !== "transit");
   const sources = locations.filter((l) => ["warehouse", "cooking", "production"].includes(l.kind) && canFor("logistics.dispatch", l.branch_id));
   const drivers = useDrivers().data ?? [];
+  const vehicles = (useVehicles().data ?? []).filter((v) => v.is_active);
+  const [vehicleId, setVehicleId] = useState("");
   const products = (useProducts().data ?? []).filter((p) => p.is_active);
   const assign = useAssignDelivery();
   const [fromId, setFromId] = useState("");
@@ -169,14 +212,14 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const d = await assign.mutateAsync({ fromId: from, toId: to, driverId: driverId || drivers[0]?.id, day, lines, note: blankToNull(note) });
+    const d = await assign.mutateAsync({ fromId: from, toId: to, driverId: driverId || drivers[0]?.id, vehicleId: vehicleId || null, day, lines, note: blankToNull(note) });
     onDone(`${d.ref_no} assigned: ${formatInt(lines.reduce((s, l) => s + l.qty, 0))} items to ${locations.find((l) => l.id === to)?.name}.`);
   }
 
   return (
     <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} aria-label="Assign delivery" className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold">Assign a delivery</h2>
-      <div className="grid grid-cols-4 gap-3">
+      <div className="grid grid-cols-5 gap-3">
         <Field label="From" required>
           <Select required value={from} onChange={(e) => setFromId(e.target.value)}>
             {sources.map((l) => (
@@ -200,6 +243,17 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
             {drivers.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.full_name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Vehicle">
+          <Select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+            <option value="">Not set</option>
+            {vehicles.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.plate_no}
+                {v.description ? ` · ${v.description}` : ""}
               </option>
             ))}
           </Select>
@@ -288,5 +342,143 @@ function CancelForm({ delivery: d, onDone }: { delivery: DispatchRow; onDone: (m
         </Button>
       </div>
     </form>
+  );
+}
+
+function ReceiveForm({ delivery: d, onDone }: { delivery: DispatchRow; onDone: (msg: string | null) => void }) {
+  const receive = useReceiveDelivery();
+  const [got, setGot] = useState<Record<string, string>>(Object.fromEntries(d.lines.map((l) => [l.product_id, String(l.qty)])));
+  const [note, setNote] = useState("");
+  const counts = d.lines.map((l) => ({ ...l, got: got[l.product_id] === "" ? NaN : Number(got[l.product_id]) }));
+  const bad = counts.some((l) => !Number.isInteger(l.got) || l.got < 0 || l.got > l.qty);
+  const short = counts.reduce((s, l) => s + (Number.isInteger(l.got) ? l.qty - l.got : 0), 0);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (bad) return;
+    await receive.mutateAsync({ id: d.id, lines: counts.map((l) => ({ product_id: l.product_id, received: l.got })), note: blankToNull(note) });
+    onDone(`${d.ref_no} received at ${d.to_name}${short ? `: ${formatInt(short)} short` : ", all arrived"}.`);
+  }
+
+  return (
+    <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} aria-label={`Receive ${d.ref_no}`} className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+      <div>
+        <h2 className="font-semibold">Receive {d.ref_no}</h2>
+        <p className="text-sm text-stone-500">
+          {d.from_name} → {d.to_name} · {d.driver_name}
+          {d.plate_no && ` · ${d.plate_no}`} · count what actually arrived
+        </p>
+      </div>
+      <table className="w-full max-w-xl text-sm">
+        <thead className="text-left text-xs text-stone-500">
+          <tr className="border-b border-stone-200">
+            <th className="py-2">Product</th>
+            <th className="px-3 py-2 text-right">Sent</th>
+            <th className="py-2 pl-3">Arrived</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-stone-100">
+          {counts.map((l) => (
+            <tr key={l.product_id}>
+              <td className="py-1.5">{l.product_name}</td>
+              <td className="num px-3 py-1.5 text-right">{formatInt(l.qty)}</td>
+              <td className="py-1.5 pl-3">
+                <Input
+                  aria-label={`Arrived, ${l.product_name}`}
+                  type="number"
+                  min={0}
+                  max={l.qty}
+                  step={1}
+                  className="w-28!"
+                  value={got[l.product_id] ?? ""}
+                  onChange={(e) => setGot({ ...got, [l.product_id]: e.target.value })}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <Field label={short > 0 ? "What happened to the missing items" : "Note"} required={short > 0}>
+        <Input required={short > 0} placeholder={short > 0 ? "e.g. Two cracked on the rough road" : ""} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <p className={`text-sm ${bad ? "text-red-700" : short ? "text-amber-700" : "text-emerald-700"}`}>
+        {bad ? "Arrived is between 0 and what was sent." : short ? `${formatInt(short)} short` : "Everything arrived."}
+      </p>
+      {receive.error && <ErrorNote error={receive.error} />}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" disabled={bad} busy={receive.isPending}>
+          Confirm received
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => onDone(null)}>
+          Back
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Vehicles() {
+  const { can } = useAuth();
+  const canManage = can("logistics.dispatch");
+  const q = useVehicles();
+  const add = useAddVehicle();
+  const setActive = useSetVehicleActive();
+  const [plate, setPlate] = useState("");
+  const [description, setDescription] = useState("");
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    await add.mutateAsync({ plate: plate.trim().toUpperCase(), description: blankToNull(description) });
+    setPlate("");
+    setDescription("");
+  }
+
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      {canManage && (
+        <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} aria-label="Add vehicle" className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-4 py-2">
+          <Input aria-label="Plate number" required placeholder="Plate number, e.g. MAB 1234" className="w-56!" value={plate} onChange={(e) => setPlate(e.target.value)} />
+          <Input aria-label="Description" placeholder="e.g. Multicab, motorcycle with box" className="w-72!" value={description} onChange={(e) => setDescription(e.target.value)} />
+          <Button type="submit" variant="primary" busy={add.isPending}>
+            <Plus className="size-4" /> Add vehicle
+          </Button>
+        </form>
+      )}
+      {(add.error || setActive.error) && (
+        <div className="px-4 pt-2">
+          <ErrorNote error={add.error ?? setActive.error} />
+        </div>
+      )}
+      <QueryState query={q} isEmpty={(d) => d.length === 0} empty="No vehicles yet.">
+        {(rows) => (
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-stone-500">
+              <tr className="border-b border-stone-200">
+                <th className="px-4 py-2">Plate number</th>
+                <th className="px-3 py-2">Description</th>
+                <th className="px-4 py-2" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {rows.map((v) => (
+                <tr key={v.id} className={v.is_active ? "" : "text-stone-400"}>
+                  <td className="px-4 py-2 font-medium">
+                    {v.plate_no} {!v.is_active && <Badge>Not in use</Badge>}
+                  </td>
+                  <td className="px-3 py-2">{v.description}</td>
+                  <td className="px-4 py-2 text-right">
+                    {canManage && (
+                      <Button variant="ghost" onClick={() => setActive.mutate({ id: v.id, active: !v.is_active })}>
+                        {v.is_active ? "Take out of use" : "Put back in use"}
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </QueryState>
+    </section>
   );
 }

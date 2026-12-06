@@ -1,5 +1,6 @@
 import { Wallet } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FromDrivers } from "../components/collections/FromDrivers";
 import { Statement } from "../components/collections/Statement";
 import { blankToNull, Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
@@ -25,6 +26,7 @@ const statusTone = { unpaid: "red", short: "amber", settled: "green", over: "blu
 const tabs = [
   { key: "day", label: "By day" },
   { key: "outstanding", label: "Not settled" },
+  { key: "drivers", label: "From drivers" },
   { key: "statements", label: "Statements" },
 ];
 
@@ -52,6 +54,7 @@ export default function Collections() {
       {/* Keyed so the list goes back to page 1 when the day or tab changes. */}
       {tab === "day" && <CollectionList key={`day-${day}`} view={{ mode: "day", day }} empty="No reports for this day." />}
       {tab === "outstanding" && <CollectionList key="outstanding" view={{ mode: "outstanding" }} empty="Every report is settled." />}
+      {tab === "drivers" && <FromDrivers />}
       {tab === "statements" && <Statement />}
     </div>
   );

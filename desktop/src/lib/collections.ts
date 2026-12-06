@@ -164,3 +164,57 @@ export const useVendorPerformance = (from: string, to: string) =>
       return (res.data ?? []) as PerformanceRow[];
     },
   });
+
+/** Money a delivery driver picked up from a vendor or kiosk, until finance counts it in. */
+export interface DriverCollectionRow {
+  id: string;
+  ref_no: string;
+  collected_on: string;
+  driver_name: string | null;
+  report_ref: string | null;
+  report_date: string | null;
+  location_name: string;
+  branch_id: string | null;
+  cash: number;
+  gcash: number;
+  collected: number;
+  note: string | null;
+  turned_over_at: string | null;
+  turned_over_by: string | null;
+  turned_cash: number | null;
+  turned_gcash: number | null;
+  driver_short: number | null;
+  turnover_note: string | null;
+}
+
+export const DRIVER_PAGE = 8;
+
+/** Still with the driver first, then the latest hand-overs. */
+export const useDriverCollections = (page: number) =>
+  useQuery({
+    queryKey: ["collections", "drivers", page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await core()
+        .from("v_driver_collections")
+        .select("*", { count: "exact" })
+        .order("turned_over_at", { ascending: false, nullsFirst: true })
+        .order("collected_on", { ascending: false })
+        .order("id")
+        .range(page * DRIVER_PAGE, page * DRIVER_PAGE + DRIVER_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as DriverCollectionRow[], total: res.count ?? 0 };
+    },
+  });
+
+export const useTurnOver = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; cash: number; gcash: number; note: string | null }) => {
+      const res = await core().rpc("turn_over_collection", { p_id: v.id, p_cash: v.cash, p_gcash: v.gcash, p_note: v.note });
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["collections"] }),
+  });
+};
