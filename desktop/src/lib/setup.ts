@@ -212,7 +212,7 @@ export const toCode = (name: string) =>
     .slice(0, 40);
 
 // ---- Stock locations ---------------------------------------------------------
-export type LocationKind = "warehouse" | "production" | "cooking" | "branch_store" | "kiosk" | "vendor" | "wholesale";
+export type LocationKind = "warehouse" | "production" | "cooking" | "branch_store" | "kiosk" | "vendor" | "wholesale" | "transit";
 
 export const locationKindLabel: Record<LocationKind, string> = {
   warehouse: "Warehouse",
@@ -222,6 +222,7 @@ export const locationKindLabel: Record<LocationKind, string> = {
   branch_store: "Branch store",
   kiosk: "Kiosk",
   vendor: "Vendor",
+  transit: "In transit (made by Logistics)",
 };
 /** Kinds that always belong to a branch; the others may be central. */
 export const branchKinds: LocationKind[] = ["branch_store", "kiosk", "vendor"];

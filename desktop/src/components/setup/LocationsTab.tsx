@@ -110,7 +110,7 @@ function AddLocationForm({ onClose }: { onClose: () => void }) {
   const [f, setF] = useState({ kind: (central ? "warehouse" : "branch_store") as LocationKind, branchId: "", employeeId: "", name: "" });
 
   const needsBranch = branchKinds.includes(f.kind);
-  const kinds = (Object.keys(locationKindLabel) as LocationKind[]).filter((k) => central || branchKinds.includes(k));
+  const kinds = (Object.keys(locationKindLabel) as LocationKind[]).filter((k) => k !== "transit" && (central || branchKinds.includes(k)));
   const branchOptions = (branches.data ?? []).filter((b) => b.is_active && (allowed === "all" || allowed.includes(b.id)));
   const vendorOptions = (vendors.data ?? []).filter((v) => v.branch_id === f.branchId);
 

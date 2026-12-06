@@ -11,7 +11,7 @@ import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
 import { movementLabel, movesStock, STOCK_PAGE, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
-const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone" } as const;
+const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone", dispatch: "stone" } as const;
 
 const kindHint: Partial<Record<MovementKind, string>> = {
   opening: "First count of a product at this location.",
@@ -227,7 +227,7 @@ export function RecordForm({
 
   const branchId = locations.find((l) => l.id === locationId)?.branch_id ?? null;
   const kinds = (Object.keys(movementLabel) as MovementKind[]).filter((k) =>
-    ["count", "sale", "incubation", "harvest", "cooking"].includes(k) ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
+    ["count", "sale", "incubation", "harvest", "cooking", "dispatch"].includes(k) ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
   );
   const kind = kinds.includes(picked) ? picked : kinds[0];
   const moves = movesStock(kind);

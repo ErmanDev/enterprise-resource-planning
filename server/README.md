@@ -40,6 +40,7 @@ tests/
   incubation_smoke.sql            incubators, loading eggs into batches, candling (rolled back)
   production_output_smoke.sql     harvest, recovery rate, cooking losses (rolled back)
   branch_reports_smoke.sql        branch daily reports: stock, counter sales, cash counted (rolled back)
+  branch_logistics_smoke.sql      branch performance; delivery assignments and dispatch (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -107,6 +108,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/procurem
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/incubation_smoke.sql           # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/production_output_smoke.sql    # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/branch_reports_smoke.sql       # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/branch_logistics_smoke.sql     # after seed:demo
 ```
 
 ## Deploying to the cloud project

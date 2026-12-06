@@ -22,6 +22,7 @@ import Vendors from "./pages/Vendors";
 import Collections from "./pages/Collections";
 import Sales from "./pages/Sales";
 import BranchOps from "./pages/BranchOps";
+import Logistics from "./pages/Logistics";
 import Production from "./pages/Production";
 import Suppliers from "./pages/Suppliers";
 import Setup from "./pages/Setup";
@@ -60,6 +61,7 @@ export default function App() {
         <Route path="suppliers" element={<Suppliers />} />
         <Route path="production" element={<Production />} />
         <Route path="branch" element={<BranchOps />} />
+        <Route path="logistics" element={<Logistics />} />
         <Route path="vendors" element={<Vendors />} />
         <Route path="sales" element={<Sales />} />
         <Route path="collections" element={<Collections />} />
