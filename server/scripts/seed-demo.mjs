@@ -421,17 +421,17 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Sales: ring up a sale or take a return at the Valencia store; staff, attendance, stock, counts, issue stock to vendors, collections"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
-  production_supervisor: [D, "Production: incubators, load eggs, candle a batch; Stock (view)"],
+  production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Suppliers: receive a delivery and note broken eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
   finance_staff: [D, "Collections: record money received, see what's short"],
-  production_staff: [DP, "Desktop: load eggs, candle the batch due today · Phone: clock in/out, tasks"],
-  cooking_staff: [P, "Clock in/out, tasks"],
+  production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
+  cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
   kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
@@ -634,6 +634,24 @@ must(
   "candling",
 );
 console.log("✓ Incubation: 2 incubators, 3 batches (1,700 eggs), first batch candled on day 7 (85 infertile, 12 dead)");
+
+// ---- 21. Cooking (cooking staff) and a closed day at the Valencia store ---------------
+// No batch is old enough to harvest yet (day 17); try that from the app on BAT-0001.
+const cookStaff = await signedIn(loginFor("cooking_staff"));
+must(
+  await cookStaff.schema("core").rpc("record_cooking", {
+    p_from_location_id: loc["Main warehouse"], p_location_id: loc["Cooking area"], p_cooked_on: manilaDay(0),
+    p_raw_in: 120, p_cooked_out: 116, p_batch_id: null, p_note: "Morning pot",
+  }),
+  "cooking",
+);
+must(
+  await bm.schema("core").rpc("submit_branch_report", {
+    p_location_id: loc["Valencia store"], p_day: manilaDay(-1), p_cash_counted: 0, p_concerns: "First day on the system: opening count only.",
+  }),
+  "branch report",
+);
+console.log("✓ Cooking: 120 raw balut in, 116 cooked out (4 lost); Valencia store closed yesterday (today left to close)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
