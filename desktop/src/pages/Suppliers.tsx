@@ -1,6 +1,10 @@
 import { Pencil, Plus, Truck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Textarea } from "../components/form";
+import { Deliveries } from "../components/suppliers/Deliveries";
+import { SupplierPerformance } from "../components/suppliers/Performance";
+import { Prices } from "../components/suppliers/Prices";
+import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useSaveSupplier, useSetSupplierActive, useSuppliers, type SupplierInput, type SupplierRow } from "../lib/suppliers";
@@ -11,6 +15,8 @@ export default function Suppliers() {
   const q = useSuppliers();
   const setActive = useSetSupplierActive();
   const [editing, setEditing] = useState<SupplierRow | "new" | null>(null);
+  const [tab, setTab] = useTab(tabs);
+  const suppliers = q.data ?? [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-6">
@@ -19,19 +25,25 @@ export default function Suppliers() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Truck className="size-6 text-stone-500" /> Suppliers
           </h1>
-          <p className="text-sm text-stone-500">Where the eggs come from. Purchases and payments will be recorded against these.</p>
+          <p className="text-sm text-stone-500">Where the eggs come from: deliveries, broken eggs, agreed prices and how each supplier is doing.</p>
         </div>
-        {canManage && editing === null && (
+        {tab === "list" && canManage && editing === null && (
           <Button variant="primary" onClick={() => setEditing("new")}>
             <Plus className="size-4" /> Add supplier
           </Button>
         )}
       </header>
 
-      {editing !== null && (
+      <Tabs tabs={tabs} tab={tab} onTab={setTab} />
+      {tab === "deliveries" && <Deliveries suppliers={suppliers} />}
+      {tab === "prices" && <Prices suppliers={suppliers} />}
+      {tab === "performance" && <SupplierPerformance suppliers={suppliers} />}
+
+      {tab === "list" && editing !== null && (
         <SupplierForm key={editing === "new" ? "new" : editing.id} supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} />
       )}
 
+      {tab === "list" && (
       <QueryState query={q} isEmpty={(d) => d.length === 0} empty="No suppliers yet.">
         {(rows) => (
           <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
@@ -88,10 +100,18 @@ export default function Suppliers() {
           </div>
         )}
       </QueryState>
+      )}
       {setActive.error && <ErrorNote error={setActive.error} />}
     </div>
   );
 }
+
+const tabs = [
+  { key: "list", label: "Suppliers" },
+  { key: "deliveries", label: "Deliveries" },
+  { key: "prices", label: "Prices" },
+  { key: "performance", label: "Performance" },
+];
 
 const fields: { key: keyof SupplierInput; label: string; hint?: string; placeholder?: string }[] = [
   { key: "name", label: "Supplier name", placeholder: "e.g. Dalisay Duck Farm" },

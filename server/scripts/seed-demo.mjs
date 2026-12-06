@@ -425,8 +425,8 @@ const useFor = {
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Stock (view)"],
-  procurement_supervisor: [D, "Suppliers"],
-  warehouse_supervisor: [D, "Stock: record, transfer, adjust, count"],
+  procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance"],
+  warehouse_supervisor: [D, "Suppliers: receive a delivery and note broken eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
   finance_staff: [D, "Collections: record money received, see what's short"],
@@ -577,6 +577,33 @@ must(
   "return",
 );
 console.log("✓ Sales: 3 counter sales at the Valencia store (₱164), 1 spoiled penoy returned (₱18 back by GCash)");
+
+// ---- 19. Supplier prices and egg deliveries ----------------------------------------
+// Prices start today (they can't be back-dated), so yesterday's delivery has its price typed in.
+const sup = Object.fromEntries(must(await admin.schema("core").from("suppliers").select("id, name"), "suppliers").map((r) => [r.name, r.id]));
+const price = async (supplier, product, amount) =>
+  must(
+    await procurement.schema("core").rpc("set_supplier_price", {
+      p_supplier_id: sup[supplier], p_product_id: prd[product], p_price: amount, p_effective_from: manilaDay(0), p_note: "Agreed price",
+    }),
+    `price ${supplier}`,
+  );
+await price("Dalisay Duck Farm", "Fresh duck egg", 8);
+await price("Dalisay Duck Farm", "Raw balut", 9);
+await price("Sumilao Duck Raisers Association", "Fresh duck egg", 7.75);
+const delivery = async (supplier, offset, lines, note = null) =>
+  must(
+    await warehouse.schema("core").rpc("record_delivery", {
+      p_supplier_id: sup[supplier], p_location_id: loc["Main warehouse"], p_received_on: manilaDay(offset),
+      p_lines: lines.map(([name, delivered, broken, unit_cost]) => ({ product_id: prd[name], delivered, broken, ...(unit_cost ? { unit_cost } : {}) })),
+      p_note: note,
+    }),
+    `delivery ${supplier}`,
+  );
+await delivery("Pangantucan Egg Traders", -1, [["Fresh duck egg", 300, 5, 8.5]]);
+await delivery("Dalisay Duck Farm", 0, [["Fresh duck egg", 500, 12], ["Raw balut", 100, 0]], "Two trays cracked");
+await delivery("Sumilao Duck Raisers Association", 0, [["Fresh duck egg", 240, 18]], "Loose packing, many cracked");
+console.log("✓ Procurement: 3 agreed prices, 3 deliveries (35 eggs broken on arrival)");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
