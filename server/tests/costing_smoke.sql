@@ -1,0 +1,144 @@
+-- =====================================================================
+-- Costing smoke test: cost rates, batch cost, unit cost, wholesale profit.
+-- Run against the seeded local DB (npx supabase db reset && pnpm seed:demo):
+--   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/costing_smoke.sql
+-- Everything runs inside one transaction and is rolled back at the end.
+-- =====================================================================
+\set ON_ERROR_STOP on
+begin;
+
+select id as finsup from auth.users where email = 'finance.supervisor@demo.local' \gset
+select id as fin    from auth.users where email = 'finance.staff@demo.local' \gset
+select id as prod   from auth.users where email = 'production.staff@demo.local' \gset
+select id as prodsup from auth.users where email = 'production.supervisor@demo.local' \gset
+select id as mgr    from auth.users where email = 'valencia.manager@demo.local' \gset
+select id as b1 from core.incubation_batches where ref_no = 'BAT-0001' \gset
+select id as prodarea from core.inventory_locations where name = 'Production area' \gset
+select set_config('test.b1', :'b1', false), set_config('test.prodarea', :'prodarea', false);
+
+create function pg_temp.refused(sql text) returns boolean language plpgsql as $$
+begin
+  execute sql;
+  return false;
+exception when others then
+  return true;
+end $$;
+create function pg_temp.cost(product text) returns numeric language sql as $$
+  select unit_cost from core.unit_costs((core.manila_now())::date) where product_name = product
+$$;
+create function pg_temp.today() returns date language sql as $$ select (core.manila_now())::date $$;
+grant execute on all functions in schema pg_temp to authenticated;
+
+-- 1. Finance supervisor sets the rates
+select set_config('request.jwt.claims', json_build_object('sub', :'finsup', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$
+declare
+  b record;
+  w record;
+begin
+  if not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today() - 1)') then
+    raise exception 'FAIL: a rate can''t start in the past';
+  end if;
+  if not pg_temp.refused('select core.set_cost_rate(''rent'', 1, pg_temp.today())') then
+    raise exception 'FAIL: unknown rate';
+  end if;
+  perform core.set_cost_rate('incubation_per_egg', 0.80, pg_temp.today(), 'Power and labour');
+  perform core.set_cost_rate('overhead_per_egg', 0.50, pg_temp.today());
+  perform core.set_cost_rate('delivery_per_unit', 0.30, pg_temp.today());
+  perform core.set_cost_rate('overhead_per_egg', 0.60, pg_temp.today() + 30, 'New lease');
+
+  -- 2. BAT-0001 (1000 Dalisay eggs, loaded a week ago before any price: the first agreed price, ₱8)
+  select * into b from core.batch_costs() where ref_no = 'BAT-0001';
+  if (b.egg_unit_cost, b.egg_cost, b.incubation_cost, b.overhead_cost, b.total_cost) is distinct from (8.0000, 8000.00, 800.00, 500.00, 9300.00)
+     or b.cost_per_good is not null then
+    raise exception 'FAIL: BAT-0001 costs ₱8,000 eggs + ₱800 incubation + ₱500 overhead = ₱9,300, not yet harvested; got %', b;
+  end if;
+  select * into b from core.batch_costs() where ref_no = 'BAT-0002';
+  if b.egg_unit_cost <> 7.75 then
+    raise exception 'FAIL: BAT-0002 uses Sumilao''s agreed ₱7.75; got %', b;
+  end if;
+  select * into b from core.batch_costs() where ref_no = 'BAT-0003';
+  if b.egg_unit_cost <> 8.00 then
+    raise exception 'FAIL: BAT-0003 uses what Dalisay was paid this week (₱3,904 for 488 good eggs = ₱8); got %', b;
+  end if;
+  if round(pg_temp.cost('Fresh duck egg'), 2) <> 8.09 then
+    raise exception 'FAIL: fresh eggs cost ₱8,132 / 1,005 good = ₱8.09; got %', pg_temp.cost('Fresh duck egg');
+  end if;
+  if pg_temp.cost('Raw balut') is not null then
+    raise exception 'FAIL: raw balut can''t be costed before a harvest';
+  end if;
+  select * into w from core.wholesale_profit(pg_temp.today(), pg_temp.today()) where customer_name = 'Malaybalay Balut Traders';
+  if (w.units, w.sales, w.fees, w.delivery_cost) is distinct from (120, 1560.00, 60.00, 36.00) or w.profit is not null then
+    raise exception 'FAIL: 120 units, ₱1,560 + ₱60 fee, ₱36 delivery cost, profit unknown until a harvest; got %', w;
+  end if;
+end $$;
+reset role;
+
+-- 3. Harvest BAT-0001: 880 balut + 80 penoy (40 lost)
+select set_config('request.jwt.claims', json_build_object('sub', :'prod', 'role', 'authenticated')::text, false);
+set role authenticated;
+select core.harvest_batch(:'b1', (core.manila_now())::date, 880, 80, :'prodarea', 'Day 17') is not null as harvested;
+reset role;
+
+select set_config('request.jwt.claims', json_build_object('sub', :'finsup', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$
+declare
+  b record;
+  w record;
+begin
+  select * into b from core.batch_costs() where ref_no = 'BAT-0001';
+  if (b.good, b.cost_per_good, b.loss_cost) is distinct from (960, 9.6875, 372.00) then
+    raise exception 'FAIL: ₱9,300 over 960 good pieces = ₱9.6875 each; 40 lost = ₱372; got %', b;
+  end if;
+  if pg_temp.cost('Raw balut') <> 9.6875 or pg_temp.cost('Penoy') <> 9.6875 then
+    raise exception 'FAIL: raw balut and penoy cost ₱9.6875; got % / %', pg_temp.cost('Raw balut'), pg_temp.cost('Penoy');
+  end if;
+  select * into w from core.wholesale_profit(pg_temp.today(), pg_temp.today()) where customer_name = 'Malaybalay Balut Traders';
+  if (w.goods_cost, w.profit) is distinct from (1162.50, 421.50) then
+    raise exception 'FAIL: 120 × ₱9.6875 = ₱1,162.50; profit ₱1,560 + ₱60 − ₱1,162.50 − ₱36 = ₱421.50; got %', w;
+  end if;
+  if (select count(*) from core.v_cost_rates where scheduled) <> 1 then
+    raise exception 'FAIL: the new overhead rate is scheduled';
+  end if;
+end $$;
+reset role;
+
+-- 4. Who sees what
+select set_config('request.jwt.claims', json_build_object('sub', :'fin', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$ begin
+  if not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today())') then
+    raise exception 'FAIL: finance staff don''t set rates';
+  end if;
+  if not exists (select 1 from core.batch_costs()) then
+    raise exception 'FAIL: finance staff see batch costs';
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', :'prodsup', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$ begin
+  if not exists (select 1 from core.batch_costs()) or exists (select 1 from core.wholesale_profit(pg_temp.today(), pg_temp.today())) then
+    raise exception 'FAIL: the production supervisor sees batch costs but not wholesale profit';
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claims', json_build_object('sub', :'mgr', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$ begin
+  if exists (select 1 from core.batch_costs()) or exists (select 1 from core.v_cost_rates) or exists (select 1 from core.unit_costs(pg_temp.today())) then
+    raise exception 'FAIL: a branch manager sees no costs';
+  end if;
+end $$;
+reset role;
+
+do $$ begin
+  if (select count(*) from audit.activity_log where table_name = 'cost_rates') < 4 then
+    raise exception 'FAIL: cost rates are audited';
+  end if;
+end $$;
+
+\echo ALL COSTING SMOKE CHECKS PASSED
+rollback;

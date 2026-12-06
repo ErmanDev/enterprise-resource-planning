@@ -424,11 +424,11 @@ const useFor = {
   branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
-  production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view)"],
+  production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
-  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
+  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Costs & profit: rates, batch costs, wholesale profit (known after BAT-0001 is harvested)"],
   finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
@@ -698,6 +698,17 @@ must(
 );
 await wholesaleOrder("Maramag Market Resellers", 1, 60, 0);
 console.log("✓ Wholesale: Malaybalay Balut Traders got 120 raw balut (₱1,620, ₱600 paid, rest due in 15 days); Maramag orders 60 for tomorrow");
+
+// ---- 24. Cost rates (finance supervisor) ------------------------------------------
+const finSup = await signedIn(loginFor("finance_supervisor"));
+for (const [code, amount, note] of [
+  ["incubation_per_egg", 0.8, "Power, water and labour"],
+  ["overhead_per_egg", 0.5, "Rent and admin"],
+  ["delivery_per_unit", 0.3, "Fuel and driver time"],
+]) {
+  must(await finSup.schema("core").rpc("set_cost_rate", { p_code: code, p_amount: amount, p_effective_from: manilaDay(0), p_note: note }), `rate ${code}`);
+}
+console.log("✓ Costing: incubation ₱0.80 and overhead ₱0.50 per egg, delivery ₱0.30 per unit");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
