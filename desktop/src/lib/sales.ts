@@ -11,10 +11,23 @@ export interface PosProduct {
 }
 
 export interface SaleItem {
+  product_id: string;
   product_name: string;
   qty: number;
   unit_price: number;
   amount: number;
+  /** How many have come back so far. */
+  returned: number;
+}
+
+export interface SaleReturn {
+  ref_no: string;
+  total: number;
+  refund_cash: number;
+  refund_gcash: number;
+  reason: string;
+  returned_on: string;
+  by: string | null;
 }
 
 export interface SaleRow {
@@ -32,6 +45,8 @@ export interface SaleRow {
   gcash: number;
   sold_by: string | null;
   items: SaleItem[];
+  returned: number;
+  returns: SaleReturn[];
 }
 
 /** One line per sale: this many fit 1366×768 under the day totals. */
@@ -71,13 +86,17 @@ export const useRecordSale = () => {
   });
 };
 
-/** A day's sales, newest first; "" = every location the user may see. Sales grow fast: estimated count. */
-export const useSales = (day: string, locationId: string, page: number) =>
+/**
+ * A day's sales, newest first; "" = every location the user may see. With a
+ * receipt number, that sale whatever its day. Sales grow fast: estimated count.
+ */
+export const useSales = (day: string, locationId: string, page: number, receipt = "") =>
   useQuery({
-    queryKey: ["sales", "list", day, locationId, page],
+    queryKey: ["sales", "list", day, locationId, page, receipt],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_sales").select("*", { count: "estimated" }).eq("sold_on", day);
+      let q = core().from("v_sales").select("*", { count: "estimated" });
+      q = receipt ? q.eq("ref_no", receipt.trim().toUpperCase()) : q.eq("sold_on", day);
       if (locationId) q = q.eq("location_id", locationId);
       const res = await q
         .order("sold_at", { ascending: false })
@@ -95,10 +114,43 @@ export const useSalesTotals = (day: string, locationId: string) =>
     queryFn: async () => {
       const res = await core().rpc("sales_day_totals", { p_day: day, p_location_id: locationId || null }).single();
       if (res.error) throw new Error(res.error.message);
-      const t = res.data as { sales: number; total: number; cash: number; gcash: number };
-      return { count: t.sales, total: Number(t.total), cash: Number(t.cash), gcash: Number(t.gcash) };
+      const t = res.data as { sales: number; total: number; cash: number; gcash: number; returns: number; refunded: number };
+      // cash and gcash are what should be on hand: sales minus refunds.
+      return { count: t.sales, total: Number(t.total), cash: Number(t.cash), gcash: Number(t.gcash), returns: t.returns, refunded: Number(t.refunded) };
     },
   });
+
+export type ReturnCondition = "resell" | "damaged";
+
+export const useRecordReturn = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: {
+      clientId: string;
+      saleId: string;
+      lines: { product_id: string; qty: number; condition: ReturnCondition }[];
+      cash: number;
+      gcash: number;
+      reason: string;
+    }) => {
+      const res = await core().rpc("record_return", {
+        p_client_id: v.clientId,
+        p_sale_id: v.saleId,
+        p_lines: v.lines,
+        p_refund_cash: v.cash,
+        p_refund_gcash: v.gcash,
+        p_reason: v.reason,
+      });
+      if (res.error) throw new Error(res.error.message);
+      return res.data as { ref_no: string; total: number };
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["sales"] });
+      void qc.invalidateQueries({ queryKey: ["stock"] });
+      void qc.invalidateQueries({ queryKey: ["collections"] });
+    },
+  });
+};
 
 /** Random id per sale, so a retry after a dropped connection doesn't sell twice. */
 export const newSaleId = () => crypto.randomUUID();

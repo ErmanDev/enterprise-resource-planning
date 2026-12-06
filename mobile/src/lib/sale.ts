@@ -78,3 +78,33 @@ export function toOutgoingSale(clientId: string, locationId: string, cart: Cart,
 
 /** "₱1,060.00" */
 const peso = (v: number) => `₱${v.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** One line of a sale, as core.v_sales lists it. */
+export interface SoldItem {
+  product_id: string;
+  product_name: string;
+  qty: number;
+  unit_price: number;
+  returned: number;
+}
+
+/** Product id → how many come back, and whether they are damaged. */
+export type ReturnPicks = Record<string, { qty: number; damaged: boolean }>;
+
+/** The refund for what comes back, at the price on the sale; `over` names lines beyond what is left. */
+export function returnTotal(items: SoldItem[], picks: ReturnPicks) {
+  let total = 0;
+  const over: string[] = [];
+  for (const i of items) {
+    const q = picks[i.product_id]?.qty ?? 0;
+    if (q > i.qty - i.returned) over.push(i.product_name);
+    total += q * Number(i.unit_price);
+  }
+  return { total: cents(total), over };
+}
+
+export function toReturnLines(picks: ReturnPicks) {
+  return Object.entries(picks)
+    .filter(([, p]) => p.qty > 0)
+    .map(([product_id, p]) => ({ product_id, qty: p.qty, condition: p.damaged ? "damaged" : "resell" }));
+}
