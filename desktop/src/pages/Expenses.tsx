@@ -14,10 +14,13 @@ import {
   useAddCategory,
   useAttachReceipt,
   useCancelExpense,
+  useBudgets,
   useCategories,
+  useCopyBudgets,
   useDecideExpense,
   useExpenses,
   useExpenseTotals,
+  useSetBudget,
   useSetCategoryActive,
   useSubmitExpense,
   type ExpenseRow,
@@ -36,6 +39,7 @@ export default function Expenses() {
   const tabs = [
     ...(can("expense.approve") ? [{ key: "decide", label: "To approve" }] : []),
     { key: "list", label: "Expenses" },
+    ...(can("expense.view") || can("expense.approve") ? [{ key: "budget", label: "Budget" }] : []),
     ...(canGlobally("expense.approve") ? [{ key: "categories", label: "Categories" }] : []),
   ];
   const [tab, setTab] = useTab(tabs);
@@ -78,7 +82,9 @@ export default function Expenses() {
         <>
           <MonthTotals from={from} to={to} />
           <Tabs tabs={tabs} tab={tab} onTab={setTab} />
-          {tab === "categories" ? (
+          {tab === "budget" ? (
+            <Budget />
+          ) : tab === "categories" ? (
             <Categories />
           ) : (
             <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
@@ -434,5 +440,167 @@ function Categories() {
         )}
       </QueryState>
     </section>
+  );
+}
+
+const BUDGET_PAGE = 10;
+
+/** Budget vs actual for a month; finance sets the budgets. */
+function Budget() {
+  const { canGlobally } = useAuth();
+  const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const [branch, setBranch] = useState("all");
+  const [page, setPage] = useState(0);
+  const q = useBudgets(month);
+  const copy = useCopyBudgets();
+  const [copied, setCopied] = useState<string | null>(null);
+  const manage = canGlobally("expense.approve");
+  const rows = (q.data ?? []).filter((r) => branch === "all" || (r.branch_id ?? "") === branch);
+  const branchNames = [...new Map((q.data ?? []).map((r) => [r.branch_id ?? "", r.branch_name])).entries()];
+  const budget = rows.reduce((s, r) => s + Number(r.budget ?? 0), 0);
+  const spent = rows.reduce((s, r) => s + Number(r.spent), 0);
+
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <p className="flex-1 text-sm">
+          Budget <span className="num font-semibold">{formatPeso(budget)}</span> · spent <span className="num font-semibold">{formatPeso(spent)}</span>
+          {copied && <span className="ml-3 text-emerald-700">{copied}</span>}
+        </p>
+        <Select
+          aria-label="Branch"
+          className="w-44!"
+          value={branch}
+          onChange={(e) => {
+            setBranch(e.target.value);
+            setPage(0);
+          }}
+        >
+          <option value="all">All branches</option>
+          {branchNames.map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </Select>
+        <Input
+          aria-label="Budget month"
+          type="month"
+          className="w-auto!"
+          value={month}
+          onChange={(e) => {
+            if (!e.target.value) return;
+            setMonth(e.target.value);
+            setPage(0);
+            setCopied(null);
+          }}
+        />
+        {manage && (
+          <Button
+            busy={copy.isPending}
+            onClick={() =>
+              void copy
+                .mutateAsync(month)
+                .then((n) => setCopied(n ? `Copied ${n} from last month.` : "Nothing new to copy from last month."))
+                .catch(() => undefined)
+            }
+          >
+            Copy last month
+          </Button>
+        )}
+      </header>
+      {manage && <BudgetForm month={month} />}
+      {copy.error && <ErrorNote error={copy.error} />}
+      <QueryState query={q} isEmpty={() => rows.length === 0} empty="No budget or spending this month.">
+        {() => (
+          <>
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-stone-500">
+                <tr className="border-b border-stone-200">
+                  <th className="px-4 py-2">For</th>
+                  <th className="px-3 py-2">Category</th>
+                  <th className="px-3 py-2 text-right">Budget</th>
+                  <th className="px-3 py-2 text-right">Spent</th>
+                  <th className="px-3 py-2 text-right">Waiting</th>
+                  <th className="px-3 py-2 text-right">Left</th>
+                  <th className="px-4 py-2 text-right">Used</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {rows.slice(page * BUDGET_PAGE, page * BUDGET_PAGE + BUDGET_PAGE).map((r) => {
+                  const b = r.budget === null ? null : Number(r.budget);
+                  const left = b === null ? null : b - Number(r.spent);
+                  const used = b ? Math.round((Number(r.spent) / b) * 100) : null;
+                  return (
+                    <tr key={`${r.branch_id}-${r.category_id}`}>
+                      <td className="px-4 py-2">{r.branch_name}</td>
+                      <td className="px-3 py-2">{r.category_name}</td>
+                      <td className="num px-3 py-2 text-right">{b === null ? <span className="text-stone-400">None</span> : formatPeso(b)}</td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(Number(r.spent))}</td>
+                      <td className="num px-3 py-2 text-right text-stone-500">{Number(r.pending) ? formatPeso(Number(r.pending)) : "–"}</td>
+                      <td className={`num px-3 py-2 text-right ${left !== null && left < 0 ? "font-medium text-red-700" : ""}`}>
+                        {left === null ? "–" : left < 0 ? `${formatPeso(-left)} over` : formatPeso(left)}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        {used === null ? (
+                          b === null && Number(r.spent) > 0 ? <Badge tone="amber">No budget</Badge> : "–"
+                        ) : (
+                          <Badge tone={used > 100 ? "red" : used >= 90 ? "amber" : "green"}>{used}%</Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <Pager page={page} total={rows.length} size={BUDGET_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          </>
+        )}
+      </QueryState>
+    </section>
+  );
+}
+
+function BudgetForm({ month }: { month: string }) {
+  const branches = (useBranches().data ?? []).filter((b) => b.is_active);
+  const categories = (useCategories().data ?? []).filter((c) => c.is_active);
+  const set = useSetBudget();
+  const [branchId, setBranchId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [amount, setAmount] = useState("");
+  const category = categoryId || categories[0]?.id || "";
+  return (
+    <form
+      aria-label="Set budget"
+      className="flex flex-wrap items-center gap-2 border-b border-stone-100 px-4 py-2"
+      onSubmit={(x) => {
+        x.preventDefault();
+        void set
+          .mutateAsync({ month, branchId: branchId || null, categoryId: category, amount: Number(amount) })
+          .then(() => setAmount(""))
+          .catch(() => undefined);
+      }}
+    >
+      <Select aria-label="Budget for" className="w-44!" value={branchId} onChange={(x) => setBranchId(x.target.value)}>
+        <option value="">Head office</option>
+        {branches.map((b) => (
+          <option key={b.id} value={b.id}>
+            {b.name}
+          </option>
+        ))}
+      </Select>
+      <Select aria-label="Budget category" className="w-56!" value={category} onChange={(x) => setCategoryId(x.target.value)}>
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </Select>
+      <Input aria-label="Budget amount" type="number" required min={0} step="0.01" placeholder="Amount (₱)" className="w-36!" value={amount} onChange={(x) => setAmount(x.target.value)} />
+      <Button type="submit" variant="primary" disabled={!category} busy={set.isPending}>
+        Set budget
+      </Button>
+      {set.error && <ErrorNote error={set.error} />}
+    </form>
   );
 }
