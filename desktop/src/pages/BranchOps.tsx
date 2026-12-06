@@ -1,19 +1,62 @@
 import { ClipboardList, Lock } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { blankToNull, Button, Field, Input, Select, Textarea } from "../components/form";
+import { BranchPerformance } from "../components/branch/Performance";
+import { BranchToday } from "../components/branch/Today";
 import { Pager } from "../components/Pager";
+import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { BRANCH_REPORTS_PAGE, useBranchReports, useSubmitBranchReport, type BranchReportRow, type BranchStockLine } from "../lib/branch";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
 import { useSalesTotals } from "../lib/sales";
-import { useLocations } from "../lib/setup";
+import { useBranches, useLocations } from "../lib/setup";
 import { useDaySummary } from "../lib/stock";
 
 const signed = (n: number) => (n === 0 ? "Balanced" : n < 0 ? `${formatPeso(-n)} short` : `${formatPeso(n)} over`);
 const diffClass = (n: number) => (n < 0 ? "text-red-700" : n > 0 ? "text-amber-700" : "text-emerald-700");
 
+const tabs = [
+  { key: "reports", label: "Daily reports" },
+  { key: "today", label: "Staff & stock" },
+  { key: "performance", label: "Performance" },
+];
+
 export default function BranchOps() {
+  const { canFor } = useAuth();
+  const [tab, setTab] = useTab(tabs);
+  const branches = (useBranches().data ?? []).filter((b) => b.is_active && (canFor("sales.view", b.id) || canFor("sales.record", b.id)));
+  const [picked, setPicked] = useState("");
+  const branchId = branches.some((b) => b.id === picked) ? picked : (branches[0]?.id ?? "");
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 p-6">
+      <header className="flex items-end gap-3">
+        <div className="flex-1">
+          <h1 className="flex items-center gap-2 text-2xl font-semibold">
+            <ClipboardList className="size-6 text-stone-500" /> Branch operations
+          </h1>
+          <p className="text-sm text-stone-500">Each store closes its day; see who is at work, what stock each branch holds, and how the branches compare.</p>
+        </div>
+        {tab === "today" && (
+          <Select aria-label="Branch" className="w-48!" value={branchId} onChange={(e) => setPicked(e.target.value)}>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </header>
+      <Tabs tabs={tabs} tab={tab} onTab={setTab} />
+      {tab === "reports" && <DailyReports />}
+      {tab === "today" && (branchId ? <BranchToday branchId={branchId} /> : <p className="text-sm text-stone-500">No branch to show.</p>)}
+      {tab === "performance" && <BranchPerformance />}
+    </div>
+  );
+}
+
+function DailyReports() {
   const { canFor } = useAuth();
   const stores = (useLocations().data ?? []).filter((l) => l.kind === "branch_store");
   const closable = stores.filter((l) => l.is_active && canFor("sales.record", l.branch_id));
@@ -29,14 +72,7 @@ export default function BranchOps() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-6">
-      <header>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <ClipboardList className="size-6 text-stone-500" /> Branch operations
-        </h1>
-        <p className="text-sm text-stone-500">Each store closes its day: the system's stock and counter sales, the cash counted, and any concerns.</p>
-      </header>
-
+    <>
       {mode === "close" ? (
         <CloseDay stores={closable} onDone={done} />
       ) : mode !== "list" ? (
@@ -121,7 +157,7 @@ export default function BranchOps() {
           </QueryState>
         </section>
       )}
-    </div>
+    </>
   );
 }
 

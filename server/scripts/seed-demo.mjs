@@ -421,12 +421,12 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
-  warehouse_supervisor: [D, "Suppliers: receive a delivery and note broken eggs; Stock: record, transfer, adjust, count"],
+  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
   finance_staff: [D, "Collections: record money received, see what's short"],
@@ -652,6 +652,22 @@ must(
   "branch report",
 );
 console.log("✓ Cooking: 120 raw balut in, 116 cooked out (4 lost); Valencia store closed yesterday (today left to close)");
+
+// ---- 22. Deliveries: one on the road to Kalilangan, one planned for tomorrow to Valencia ---
+const drivers = must(await warehouse.schema("core").rpc("drivers"), "drivers");
+const tony = drivers.find((d) => d.full_name === "Tony Lim").id;
+const assign = async (from, to, offset, lines, note = null) =>
+  must(
+    await warehouse.schema("core").rpc("assign_delivery", {
+      p_from_location_id: loc[from], p_to_location_id: loc[to], p_driver_id: tony, p_planned_on: manilaDay(offset),
+      p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_note: note,
+    }),
+    `delivery to ${to}`,
+  );
+const run = await assign("Cooking area", "Kalilangan store", 0, [["Cooked balut", 40]], "Afternoon run");
+must(await warehouse.schema("core").rpc("dispatch_out", { p_dispatch_id: run.id }), "dispatch");
+await assign("Cooking area", "Valencia store", 1, [["Cooked balut", 30]]);
+console.log("✓ Logistics: 40 cooked balut on the road to Kalilangan with Tony Lim; 30 planned for Valencia tomorrow");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

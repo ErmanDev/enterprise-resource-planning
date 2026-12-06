@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { core } from "./supabase";
+import type { TodayRow } from "./attendance";
+import { core, hr } from "./supabase";
 
 export interface BranchStockLine {
   product_name: string;
@@ -62,3 +63,55 @@ export const useSubmitBranchReport = () => {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["branch"] }),
   });
 };
+
+// Short lists for one branch (its staff, its few locations × products), so no paging.
+export const useBranchStaff = (branchId: string) =>
+  useQuery({
+    queryKey: ["branch", "staff", branchId],
+    enabled: !!branchId,
+    queryFn: async () => {
+      const res = await hr().from("v_attendance_today").select("*").eq("branch_id", branchId).order("employee_name");
+      if (res.error) throw new Error(res.error.message);
+      return (res.data ?? []) as TodayRow[];
+    },
+  });
+
+export interface BranchStockRow {
+  location_id: string;
+  location_name: string;
+  location_kind: string;
+  product_name: string;
+  qty: number;
+}
+
+export const useBranchStock = (branchId: string) =>
+  useQuery({
+    queryKey: ["branch", "stock", branchId],
+    enabled: !!branchId,
+    queryFn: async () => {
+      const res = await core().from("v_stock_on_hand").select("location_id, location_name, location_kind, product_name, qty").eq("branch_id", branchId).order("location_name");
+      if (res.error) throw new Error(res.error.message);
+      return (res.data ?? []) as BranchStockRow[];
+    },
+  });
+
+export interface BranchPerformanceRow {
+  branch_id: string;
+  branch_name: string;
+  counter_sales: number;
+  outlet_sales: number;
+  damaged: number;
+  count_diff: number;
+  cash_diff: number;
+  days_closed: number;
+}
+
+export const useBranchPerformance = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["branch", "performance", from, to],
+    queryFn: async () => {
+      const res = await core().rpc("branch_performance", { p_from: from, p_to: to });
+      if (res.error) throw new Error(res.error.message);
+      return (res.data ?? []) as BranchPerformanceRow[];
+    },
+  });
