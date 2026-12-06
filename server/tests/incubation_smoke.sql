@@ -67,29 +67,29 @@ begin
   end if;
 
   b := core.load_batch(current_setting('test.inc')::uuid, current_setting('test.dalisay')::uuid, current_setting('test.mainwh')::uuid,
-                       current_setting('test.egg')::uuid, 1000, pg_temp.today() - 7, 'Morning load');
-  if b.ref_no !~ '^BAT-\d{4,}$' or pg_temp.on_hand() <> before - 1000 then
-    raise exception 'FAIL: loading 1000 eggs takes them out of stock; got % (stock %→%)', b, before, pg_temp.on_hand();
+                       current_setting('test.egg')::uuid, 500, pg_temp.today() - 7, 'Morning load');
+  if b.ref_no !~ '^BAT-\d{4,}$' or pg_temp.on_hand() <> before - 500 then
+    raise exception 'FAIL: loading 500 eggs takes them out of stock; got % (stock %→%)', b, before, pg_temp.on_hand();
   end if;
   if pg_temp.movement(b.movement_id) is distinct from 'incubation | Batch ' || b.ref_no || ' into Test incubator' then
     raise exception 'FAIL: the stock movement is an incubation naming the batch and incubator';
   end if;
   select * into v from core.v_batches where id = b.id;
-  if (v.day, v.next_candling_on, v.ready_on, v.in_incubator, v.supplier_name) is distinct from (7, pg_temp.today(), pg_temp.today() + 10, 1000, 'Dalisay Duck Farm') then
-    raise exception 'FAIL: day 7, first candling due today, ready in 10 days, 1000 in; got %', v;
+  if (v.day, v.next_candling_on, v.ready_on, v.in_incubator, v.supplier_name) is distinct from (7, pg_temp.today(), pg_temp.today() + 10, 500, 'Dalisay Duck Farm') then
+    raise exception 'FAIL: day 7, first candling due today, ready in 10 days, 500 in; got %', v;
   end if;
 
   c := core.record_candling(b.id, pg_temp.today(), 85, 12, 'Clear eggs to penoy');
   select * into v from core.v_batches where id = b.id;
   if (v.candlings, v.infertile, v.dead, v.in_incubator, v.next_candling_on, v.results -> 0 ->> 'day')
-     is distinct from (1, 85, 12, 903, pg_temp.today() + 7, '7') then
-    raise exception 'FAIL: after candling 85 infertile + 12 dead: 903 left, next on day 14; got %', v;
+     is distinct from (1, 85, 12, 403, pg_temp.today() + 7, '7') then
+    raise exception 'FAIL: after candling 85 infertile + 12 dead: 403 left, next on day 14; got %', v;
   end if;
-  if (select eggs_in from core.v_incubators where id = current_setting('test.inc')::uuid) <> 903 then
-    raise exception 'FAIL: the incubator holds 903 eggs';
+  if (select eggs_in from core.v_incubators where id = current_setting('test.inc')::uuid) <> 403 then
+    raise exception 'FAIL: the incubator holds 403 eggs';
   end if;
 
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, 900, 4)', b.id, pg_temp.today())) then
+  if not pg_temp.refused(format('select core.record_candling(%L, %L, 400, 4)', b.id, pg_temp.today())) then
     raise exception 'FAIL: candling can''t take out more eggs than are left';
   end if;
   if not pg_temp.refused(format('select core.record_candling(%L, %L, 1, 0)', b.id, pg_temp.today() - 8)) then

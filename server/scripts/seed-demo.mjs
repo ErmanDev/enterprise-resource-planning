@@ -428,7 +428,7 @@ const useFor = {
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
-  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood; Costs & profit: rates, batch costs, wholesale profit (known after BAT-0001 is harvested)"],
+  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood; Costs & profit: product costs, profit by branch and product, rates"],
   finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
@@ -634,6 +634,16 @@ must(
   "candling",
 );
 console.log("✓ Incubation: 2 incubators, 3 batches (1,700 eggs), first batch candled on day 7 (85 infertile, 12 dead)");
+// One batch already harvested so costs and profit have something to go on.
+const doneBatch = await loadBatch("Incubator 2", "Sumilao Duck Raisers Association", 500, -7, "Early test batch");
+must(await prodStaff.schema("core").rpc("record_candling", { p_batch_id: doneBatch.id, p_candled_on: manilaDay(-1), p_infertile: 40, p_dead: 10, p_note: null }), "candling 4");
+must(
+  await prodStaff.schema("core").rpc("harvest_batch", {
+    p_batch_id: doneBatch.id, p_harvested_on: manilaDay(0), p_balut: 430, p_penoy: 40, p_location_id: loc["Production area"], p_note: "Early test batch",
+  }),
+  "harvest 4",
+);
+console.log("✓ BAT-0004 (500 Sumilao eggs) harvested: 430 raw balut + 40 penoy into the production area");
 
 // ---- 21. Cooking (cooking staff) and a closed day at the Valencia store ---------------
 // No batch is old enough to harvest yet (day 17); try that from the app on BAT-0001.
@@ -705,10 +715,11 @@ for (const [code, amount, note] of [
   ["incubation_per_egg", 0.8, "Power, water and labour"],
   ["overhead_per_egg", 0.5, "Rent and admin"],
   ["delivery_per_unit", 0.3, "Fuel and driver time"],
+  ["cooking_per_piece", 0.4, "Firewood, vinegar and labour"],
 ]) {
   must(await finSup.schema("core").rpc("set_cost_rate", { p_code: code, p_amount: amount, p_effective_from: manilaDay(0), p_note: note }), `rate ${code}`);
 }
-console.log("✓ Costing: incubation ₱0.80 and overhead ₱0.50 per egg, delivery ₱0.30 per unit");
+console.log("✓ Costing: incubation ₱0.80 and overhead ₱0.50 per egg, delivery ₱0.30 per unit, cooking ₱0.40 per piece");
 
 // ---- 25. Expenses: one approved, two waiting (one with a receipt) ------------------
 const cat = Object.fromEntries(must(await admin.schema("core").from("expense_categories").select("id, name"), "categories").map((c) => [c.name, c.id]));
