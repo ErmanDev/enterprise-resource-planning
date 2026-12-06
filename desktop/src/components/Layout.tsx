@@ -50,7 +50,7 @@ export default function Layout() {
     { to: "/collections", label: "Collections", icon: Wallet, ready: true, visible: can("remittance.view") },
     { to: "/suppliers", label: "Suppliers", icon: Truck, ready: true, visible: canGlobally("supplier.view") || canGlobally("supplier.manage") },
     { to: "/production", label: "Production", icon: Egg, ready: true, visible: can("production.view") },
-    { to: "/logistics", label: "Logistics", icon: Route, ready: true, visible: can("logistics.view") || can("logistics.dispatch") },
+    { to: "/logistics", label: "Logistics", icon: Route, ready: true, visible: can("logistics.view") || can("logistics.dispatch") || can("stock.record") },
     {
       to: "/setup",
       label: "Branches & setup",

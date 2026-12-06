@@ -25,9 +25,23 @@ export interface DispatchRow {
   to_name: string;
   driver_id: string;
   driver_name: string | null;
-  lines: { product_id: string; product_name: string; qty: number }[];
+  lines: { product_id: string; product_name: string; qty: number; received: number | null }[];
   units: number;
   assigned_by: string | null;
+  vehicle_id: string | null;
+  plate_no: string | null;
+  received_at: string | null;
+  received_by: string | null;
+  receive_note: string | null;
+  short: number | null;
+  can_receive: boolean;
+}
+
+export interface VehicleRow {
+  id: string;
+  plate_no: string;
+  description: string | null;
+  is_active: boolean;
 }
 
 export const DISPATCHES_PAGE = 8;
@@ -68,7 +82,8 @@ function useLogisticsMutation<A, R>(fn: (a: A) => Promise<R>) {
 }
 
 export const useAssignDelivery = () =>
-  useLogisticsMutation(async (v: { fromId: string; toId: string; driverId: string; day: string; lines: { product_id: string; qty: number }[]; note: string | null }) =>
+  useLogisticsMutation(
+    async (v: { fromId: string; toId: string; driverId: string; vehicleId: string | null; day: string; lines: { product_id: string; qty: number }[]; note: string | null }) =>
     check<{ ref_no: string }>(
       await core().rpc("assign_delivery", {
         p_from_location_id: v.fromId,
@@ -77,6 +92,7 @@ export const useAssignDelivery = () =>
         p_planned_on: v.day,
         p_lines: v.lines,
         p_note: v.note,
+        p_vehicle_id: v.vehicleId,
       }),
     ),
   );
@@ -85,3 +101,25 @@ export const useDispatchOut = () => useLogisticsMutation(async (id: string) => c
 
 export const useCancelDelivery = () =>
   useLogisticsMutation(async (v: { id: string; reason: string }) => check(await core().rpc("cancel_delivery", { p_dispatch_id: v.id, p_reason: v.reason })));
+
+export const useReceiveDelivery = () =>
+  useLogisticsMutation(async (v: { id: string; lines: { product_id: string; received: number }[]; note: string | null }) =>
+    check<{ ref_no: string }>(await core().rpc("receive_delivery", { p_dispatch_id: v.id, p_lines: v.lines, p_note: v.note })),
+  );
+
+// A handful of vehicles, so no paging.
+export const useVehicles = () =>
+  useQuery({
+    queryKey: ["logistics", "vehicles"],
+    queryFn: async () => check<VehicleRow[]>(await core().from("vehicles").select("id, plate_no, description, is_active").order("is_active", { ascending: false }).order("plate_no")),
+  });
+
+export const useAddVehicle = () =>
+  useLogisticsMutation(async (v: { plate: string; description: string | null }) => {
+    const res = await core().from("vehicles").insert({ plate_no: v.plate, description: v.description });
+    if (res.error?.code === "23505") throw new Error("A vehicle with this plate number already exists.");
+    return check(res);
+  });
+
+export const useSetVehicleActive = () =>
+  useLogisticsMutation(async (v: { id: string; active: boolean }) => check(await core().from("vehicles").update({ is_active: v.active }).eq("id", v.id)));

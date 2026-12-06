@@ -7,6 +7,7 @@ import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
 import ApprovalsCard from "./ApprovalsCard";
 import DailyReportCard from "./DailyReportCard";
+import DriverCard from "./DriverCard";
 import SellCard from "./SellCard";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
@@ -122,6 +123,8 @@ export default function Home() {
         {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
         {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
+
+        {me && <DriverCard refreshKey={refreshKey} />}
 
         {canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
 

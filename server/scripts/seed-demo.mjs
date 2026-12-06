@@ -426,17 +426,17 @@ const useFor = {
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
-  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
+  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
-  finance_staff: [D, "Collections: record money received, see what's short"],
+  finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
   kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
   vendor: [P, "Today's report (works offline), clock in/out, tasks"],
-  delivery_driver: [P, "Clock in/out, tasks"],
+  delivery_driver: [P, "My deliveries (DSP-0001 to Kalilangan); record money picked up from the Kalilangan kiosk; clock in/out, tasks"],
 };
 const accounts = [
   { role: "CEO", name: "Juan Dela Cruz", login: logins.ceo, branch: "All", use: useFor.ceo },
@@ -656,18 +656,22 @@ console.log("✓ Cooking: 120 raw balut in, 116 cooked out (4 lost); Valencia st
 // ---- 22. Deliveries: one on the road to Kalilangan, one planned for tomorrow to Valencia ---
 const drivers = must(await warehouse.schema("core").rpc("drivers"), "drivers");
 const tony = drivers.find((d) => d.full_name === "Tony Lim").id;
+const van = must(
+  await warehouse.schema("core").from("vehicles").insert({ plate_no: "MAB 1234", description: "Multicab" }).select("id").single(),
+  "vehicle",
+).id;
 const assign = async (from, to, offset, lines, note = null) =>
   must(
     await warehouse.schema("core").rpc("assign_delivery", {
       p_from_location_id: loc[from], p_to_location_id: loc[to], p_driver_id: tony, p_planned_on: manilaDay(offset),
-      p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_note: note,
+      p_lines: lines.map(([name, qty]) => ({ product_id: prd[name], qty })), p_note: note, p_vehicle_id: van,
     }),
     `delivery to ${to}`,
   );
 const run = await assign("Cooking area", "Kalilangan store", 0, [["Cooked balut", 40]], "Afternoon run");
 must(await warehouse.schema("core").rpc("dispatch_out", { p_dispatch_id: run.id }), "dispatch");
 await assign("Cooking area", "Valencia store", 1, [["Cooked balut", 30]]);
-console.log("✓ Logistics: 40 cooked balut on the road to Kalilangan with Tony Lim; 30 planned for Valencia tomorrow");
+console.log("✓ Logistics: multicab MAB 1234; 40 cooked balut on the road to Kalilangan with Tony Lim; 30 planned for Valencia tomorrow");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
