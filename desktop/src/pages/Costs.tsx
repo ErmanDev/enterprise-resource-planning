@@ -7,13 +7,17 @@ import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   BATCH_COSTS_PAGE,
+  channelLabel,
   rateLabel,
   useBatchCosts,
+  useBranchProfit,
+  useProductProfit,
   useCostRates,
   useSetCostRate,
   useUnitCosts,
   useWholesaleProfit,
   type CostRateRow,
+  type ProductProfitRow,
   type RateCode,
 } from "../lib/costing";
 import { formatDate, formatInt, formatPeso, monthRange, todayIso } from "../lib/format";
@@ -24,7 +28,13 @@ const peso4 = (n: number) => `₱${n.toLocaleString("en-PH", { minimumFractionDi
 export default function Costs() {
   const { canGlobally } = useAuth();
   const tabs = [
-    { key: "batches", label: "Raw balut cost" },
+    { key: "batches", label: "Product cost" },
+    ...(canGlobally("profit.view")
+      ? [
+          { key: "branches", label: "Profit by branch" },
+          { key: "products", label: "Profit by product" },
+        ]
+      : []),
     ...(canGlobally("wholesale.view") ? [{ key: "wholesale", label: "Wholesale profit" }] : []),
     { key: "rates", label: "Cost rates" },
   ];
@@ -36,11 +46,13 @@ export default function Costs() {
           <Calculator className="size-6 text-stone-500" /> Costs & profit
         </h1>
         <p className="text-sm text-stone-500">
-          A batch costs its eggs, incubation and overhead. Once harvested, that cost is spread over the good balut and penoy, so losses are included.
+          What each product really costs (losses included), and what each branch, product and channel earns.
         </p>
       </header>
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
       {tab === "batches" && <Batches />}
+      {tab === "branches" && <BranchProfit />}
+      {tab === "products" && <ProductProfit />}
       {tab === "wholesale" && <WholesaleProfit />}
       {tab === "rates" && <Rates />}
     </div>
@@ -53,7 +65,7 @@ function Batches() {
   const list = useBatchCosts(page);
   return (
     <>
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-4 gap-3">
         {units.map((u) => (
           <div key={u.product_id} className="rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
             <p className="text-xs text-stone-500">{u.product_name}, per piece</p>
@@ -62,7 +74,13 @@ function Batches() {
             ) : (
               <p className="text-sm text-stone-500">Not known yet: no harvest in the last 60 days</p>
             )}
-            <p className="text-xs text-stone-500">{u.category === "fresh_egg" ? "Average paid, last 30 days" : "Batches harvested in the last 60 days"}</p>
+            <p className="text-xs text-stone-500">
+              {u.category === "fresh_egg"
+                ? "Average paid, last 30 days"
+                : u.category === "cooked_balut"
+                  ? "Raw cost with cooking losses + cooking rate"
+                  : "Batches harvested in the last 60 days"}
+            </p>
           </div>
         ))}
       </div>
@@ -238,7 +256,7 @@ function Rates() {
     <QueryState query={q} isEmpty={() => false} empty="">
       {(rows) => (
         <>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-4 gap-3">
             {(Object.keys(rateLabel) as RateCode[]).map((c) => {
               const { now, next } = currentRate(rows, c);
               return (
@@ -319,6 +337,163 @@ function Rates() {
           )}
         </>
       )}
+    </QueryState>
+  );
+}
+
+const money = (n: number | null) => (n == null ? "Not known" : formatPeso(Number(n)));
+const margin = (profit: number | null, sales: number) => (profit == null || !sales ? "" : `${((Number(profit) / sales) * 100).toFixed(1)}%`);
+
+function MonthPicker({ month, onMonth }: { month: string; onMonth: (m: string) => void }) {
+  return <Input aria-label="Month" type="month" max={todayIso().slice(0, 7)} className="w-auto!" value={month} onChange={(e) => e.target.value && onMonth(e.target.value)} />;
+}
+
+function BranchProfit() {
+  const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const { from, to } = monthRange(month);
+  const q = useBranchProfit(from, to);
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <p className="flex-1 text-sm text-stone-500">Sales − cost of the goods sold − stock lost (damage, count shortfalls) − approved expenses.</p>
+        <MonthPicker month={month} onMonth={setMonth} />
+      </header>
+      <QueryState query={q} isEmpty={(d) => d.length === 0} empty="Nothing this month.">
+        {(rows) => {
+          const known = rows.every((r) => r.profit != null);
+          const sum = (k: "revenue" | "goods_cost" | "stock_lost" | "gross_profit" | "expenses" | "profit") => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+          return (
+            <>
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-stone-500">
+                  <tr className="border-b border-stone-200">
+                    <th className="px-4 py-2" />
+                    <th className="px-3 py-2 text-right">Sales</th>
+                    <th className="px-3 py-2 text-right">Cost of goods</th>
+                    <th className="px-3 py-2 text-right">Stock lost</th>
+                    <th className="px-3 py-2 text-right">Gross profit</th>
+                    <th className="px-3 py-2 text-right">Expenses</th>
+                    <th className="px-3 py-2 text-right">Profit</th>
+                    <th className="px-4 py-2 text-right">Margin</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {rows.map((r) => (
+                    <tr key={r.line + (r.branch_id ?? "")}>
+                      <td className="px-4 py-2">
+                        {r.name}
+                        {r.line === "wholesale" && <span className="block text-xs text-stone-500">Expense is our delivery cost</span>}
+                        {r.line === "head_office" && <span className="block text-xs text-stone-500">Expenses with no branch</span>}
+                      </td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(Number(r.revenue))}</td>
+                      <td className="num px-3 py-2 text-right">{money(r.goods_cost)}</td>
+                      <td className="num px-3 py-2 text-right">{money(r.stock_lost)}</td>
+                      <td className="num px-3 py-2 text-right">{money(r.gross_profit)}</td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(Number(r.expenses))}</td>
+                      <td className={`num px-3 py-2 text-right font-medium ${r.profit != null && Number(r.profit) < 0 ? "text-red-700" : ""}`}>{money(r.profit)}</td>
+                      <td className="num px-4 py-2 text-right">{margin(r.profit, Number(r.revenue))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="border-t border-stone-200 font-medium">
+                  <tr>
+                    <td className="px-4 py-2">Whole business</td>
+                    <td className="num px-3 py-2 text-right">{formatPeso(sum("revenue"))}</td>
+                    <td className="num px-3 py-2 text-right">{known ? formatPeso(sum("goods_cost")) : ""}</td>
+                    <td className="num px-3 py-2 text-right">{known ? formatPeso(sum("stock_lost")) : ""}</td>
+                    <td className="num px-3 py-2 text-right">{known ? formatPeso(sum("gross_profit")) : ""}</td>
+                    <td className="num px-3 py-2 text-right">{formatPeso(sum("expenses"))}</td>
+                    <td className={`num px-3 py-2 text-right ${known && sum("profit") < 0 ? "text-red-700" : ""}`}>{known ? formatPeso(sum("profit")) : ""}</td>
+                    <td className="num px-4 py-2 text-right">{known ? margin(sum("profit"), sum("revenue")) : ""}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              {!known && (
+                <p className="border-t border-stone-100 px-4 py-2 text-sm text-amber-700">
+                  Some products can't be costed yet: they need a batch harvested in the 60 days before the sale.
+                </p>
+              )}
+            </>
+          );
+        }}
+      </QueryState>
+    </section>
+  );
+}
+
+function ProductProfit() {
+  const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const { from, to } = monthRange(month);
+  const q = useProductProfit(from, to);
+  return (
+    <QueryState query={q} isEmpty={(d) => d.length === 0} empty="No sales this month.">
+      {(rows) => {
+        const part = (ch: (r: ProductProfitRow) => boolean) => {
+          const xs = rows.filter(ch);
+          const sales = xs.reduce((s, r) => s + Number(r.revenue), 0);
+          const known = xs.every((r) => r.gross_profit != null);
+          return { sales, gross: known ? xs.reduce((s, r) => s + Number(r.gross_profit), 0) : null, units: xs.reduce((s, r) => s + r.units, 0) };
+        };
+        const retail = part((r) => r.channel !== "wholesale");
+        const wholesale = part((r) => r.channel === "wholesale");
+        return (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                { label: "Retail (stores, kiosks, vendors)", ...retail },
+                { label: "Wholesale", ...wholesale },
+              ].map((c) => (
+                <div key={c.label} className="flex items-end justify-between rounded-xl border border-stone-200 bg-white px-4 py-3 shadow-sm">
+                  <div>
+                    <p className="text-xs text-stone-500">{c.label}</p>
+                    <p className="num text-xl font-semibold">{formatPeso(c.sales)}</p>
+                    <p className="text-xs text-stone-500">{formatInt(c.units)} units</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-stone-500">Gross profit</p>
+                    <p className="num font-semibold">{money(c.gross)}</p>
+                    <p className="text-xs text-stone-500">{margin(c.gross, c.sales)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+              <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
+                <p className="flex-1 text-sm text-stone-500">Gross profit = sales − what the goods cost. A damaged return refunds the money but keeps the cost.</p>
+                <MonthPicker month={month} onMonth={setMonth} />
+              </header>
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-stone-500">
+                  <tr className="border-b border-stone-200">
+                    <th className="px-4 py-2">Product</th>
+                    <th className="px-3 py-2">Sold through</th>
+                    <th className="px-3 py-2 text-right">Units</th>
+                    <th className="px-3 py-2 text-right">Sales</th>
+                    <th className="px-3 py-2 text-right">Average price</th>
+                    <th className="px-3 py-2 text-right">Cost of goods</th>
+                    <th className="px-3 py-2 text-right">Gross profit</th>
+                    <th className="px-4 py-2 text-right">Margin</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {rows.map((r, i) => (
+                    <tr key={r.product_id + r.channel}>
+                      <td className="px-4 py-2 font-medium">{rows[i - 1]?.product_id === r.product_id ? "" : r.product_name}</td>
+                      <td className="px-3 py-2">{channelLabel[r.channel]}</td>
+                      <td className="num px-3 py-2 text-right">{formatInt(r.units)}</td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(Number(r.revenue))}</td>
+                      <td className="num px-3 py-2 text-right">{r.units ? formatPeso(Number(r.revenue) / r.units) : ""}</td>
+                      <td className="num px-3 py-2 text-right">{money(r.goods_cost)}</td>
+                      <td className="num px-3 py-2 text-right font-medium">{money(r.gross_profit)}</td>
+                      <td className="num px-4 py-2 text-right">{margin(r.gross_profit, Number(r.revenue))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          </>
+        );
+      }}
     </QueryState>
   );
 }

@@ -1,11 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type RateCode = "incubation_per_egg" | "overhead_per_egg" | "delivery_per_unit";
+export type RateCode = "incubation_per_egg" | "overhead_per_egg" | "delivery_per_unit" | "cooking_per_piece";
 export const rateLabel: Record<RateCode, { name: string; per: string; hint: string }> = {
   incubation_per_egg: { name: "Incubation", per: "per egg loaded", hint: "Power, water and labour to run the incubators" },
   overhead_per_egg: { name: "Overhead", per: "per egg loaded", hint: "Rent, admin and other shared costs" },
   delivery_per_unit: { name: "Delivery", per: "per unit delivered", hint: "Fuel and driver time for wholesale deliveries" },
+  cooking_per_piece: { name: "Cooking", per: "per cooked piece", hint: "Firewood, vinegar and labour at the cooking area" },
 };
 
 export interface BatchCostRow {
@@ -102,3 +103,42 @@ export const useSetCostRate = () => {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["costing"] }),
   });
 };
+
+export interface BranchProfitRow {
+  line: "branch" | "wholesale" | "head_office";
+  branch_id: string | null;
+  name: string;
+  revenue: number;
+  goods_cost: number | null;
+  stock_lost: number | null;
+  gross_profit: number | null;
+  expenses: number;
+  profit: number | null;
+}
+
+export type Channel = "store" | "outlets" | "wholesale";
+export const channelLabel: Record<Channel, string> = { store: "Store counters", outlets: "Kiosks & vendors", wholesale: "Wholesale" };
+
+export interface ProductProfitRow {
+  product_id: string;
+  product_name: string;
+  channel: Channel;
+  units: number;
+  revenue: number;
+  goods_cost: number | null;
+  gross_profit: number | null;
+}
+
+/** One row per branch plus wholesale and head office: a handful. */
+export const useBranchProfit = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["costing", "branch-profit", from, to],
+    queryFn: async () => check<BranchProfitRow[]>(await core().rpc("branch_profit", { p_from: from, p_to: to })),
+  });
+
+/** One row per product and channel: a dozen at most. */
+export const useProductProfit = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["costing", "product-profit", from, to],
+    queryFn: async () => check<ProductProfitRow[]>(await core().rpc("product_profit", { p_from: from, p_to: to })),
+  });

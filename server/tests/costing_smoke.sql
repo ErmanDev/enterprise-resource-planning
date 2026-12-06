@@ -65,12 +65,17 @@ begin
   if round(pg_temp.cost('Fresh duck egg'), 2) <> 8.09 then
     raise exception 'FAIL: fresh eggs cost ₱8,132 / 1,005 good = ₱8.09; got %', pg_temp.cost('Fresh duck egg');
   end if;
-  if pg_temp.cost('Raw balut') is not null then
-    raise exception 'FAIL: raw balut can''t be costed before a harvest';
+  -- BAT-0004 (seeded, harvested): 500 Sumilao eggs at ₱7.75 + ₱400 + ₱250 = ₱4,525 over 430 balut + 40 penoy
+  select * into b from core.batch_costs() where ref_no = 'BAT-0004';
+  if (b.total_cost, b.good, b.cost_per_good) is distinct from (4525.00, 470, 9.6277) then
+    raise exception 'FAIL: BAT-0004 ₱4,525 over 470 good = ₱9.6277; got %', b;
+  end if;
+  if pg_temp.cost('Raw balut') <> 9.6277 then
+    raise exception 'FAIL: raw balut costs ₱9.6277 from the one harvest; got %', pg_temp.cost('Raw balut');
   end if;
   select * into w from core.wholesale_profit(pg_temp.today(), pg_temp.today()) where customer_name = 'Malaybalay Balut Traders';
-  if (w.units, w.sales, w.fees, w.delivery_cost) is distinct from (120, 1560.00, 60.00, 36.00) or w.profit is not null then
-    raise exception 'FAIL: 120 units, ₱1,560 + ₱60 fee, ₱36 delivery cost, profit unknown until a harvest; got %', w;
+  if (w.units, w.sales, w.fees, w.delivery_cost, w.goods_cost, w.profit) is distinct from (120, 1560.00, 60.00, 36.00, 1155.32, 428.68) then
+    raise exception 'FAIL: 120 units, ₱1,560 + ₱60 fee − 120 × ₱9.6277 − ₱36 delivery = ₱428.68; got %', w;
   end if;
 end $$;
 reset role;
@@ -92,12 +97,13 @@ begin
   if (b.good, b.cost_per_good, b.loss_cost) is distinct from (960, 9.6875, 372.00) then
     raise exception 'FAIL: ₱9,300 over 960 good pieces = ₱9.6875 each; 40 lost = ₱372; got %', b;
   end if;
-  if pg_temp.cost('Raw balut') <> 9.6875 or pg_temp.cost('Penoy') <> 9.6875 then
-    raise exception 'FAIL: raw balut and penoy cost ₱9.6875; got % / %', pg_temp.cost('Raw balut'), pg_temp.cost('Penoy');
+  -- Both harvests: (₱9,300 + ₱4,525) / (960 + 470) = ₱9.6678
+  if pg_temp.cost('Raw balut') <> 9.6678 or pg_temp.cost('Penoy') <> 9.6678 then
+    raise exception 'FAIL: raw balut and penoy cost ₱9.6678; got % / %', pg_temp.cost('Raw balut'), pg_temp.cost('Penoy');
   end if;
   select * into w from core.wholesale_profit(pg_temp.today(), pg_temp.today()) where customer_name = 'Malaybalay Balut Traders';
-  if (w.goods_cost, w.profit) is distinct from (1162.50, 421.50) then
-    raise exception 'FAIL: 120 × ₱9.6875 = ₱1,162.50; profit ₱1,560 + ₱60 − ₱1,162.50 − ₱36 = ₱421.50; got %', w;
+  if (w.goods_cost, w.profit) is distinct from (1160.14, 423.86) then
+    raise exception 'FAIL: 120 × ₱9.6678 = ₱1,160.14; profit ₱1,560 + ₱60 − ₱1,160.14 − ₱36 = ₱423.86; got %', w;
   end if;
   if (select count(*) from core.v_cost_rates where scheduled) <> 1 then
     raise exception 'FAIL: the new overhead rate is scheduled';
