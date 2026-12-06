@@ -21,7 +21,7 @@ export function SupplierPerformance({ suppliers }: { suppliers: SupplierRow[] })
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
       <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
-        <p className="flex-1 text-xs text-stone-500">Broken = broken on arrival ÷ delivered. Cost per good egg = what was paid ÷ good eggs. Recovery per supplier comes with incubation.</p>
+        <p className="flex-1 text-xs text-stone-500">Broken = broken on arrival ÷ delivered. Cost per good egg = what was paid ÷ good eggs. Recovery per supplier: Production → Recovery.</p>
         <Input
           aria-label="Month"
           type="month"

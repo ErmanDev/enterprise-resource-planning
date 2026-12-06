@@ -40,9 +40,40 @@ export interface BatchRow {
   ready_on: string;
   results: CandlingResult[];
   loaded_by: string | null;
+  harvested_on: string | null;
+  balut: number | null;
+  penoy: number | null;
+  rejects: number | null;
+  recovery: number | null;
+}
+
+export interface CookingRow {
+  id: string;
+  ref_no: string;
+  cooked_on: string;
+  raw_in: number;
+  cooked_out: number;
+  losses: number;
+  note: string | null;
+  from_name: string;
+  location_name: string;
+  batch_ref: string | null;
+  cooked_by: string | null;
+}
+
+export interface RecoveryRow {
+  supplier_id: string;
+  supplier_name: string;
+  batches: number;
+  eggs: number;
+  balut: number;
+  penoy: number;
+  rejects: number;
 }
 
 export const BATCHES_PAGE = 8;
+
+export const pct = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—");
 
 function check<T>(res: { data: T | null; error: { message: string; code?: string } | null }): T {
   if (res.error) {
@@ -113,3 +144,72 @@ export const useAddIncubator = () =>
 
 export const useSetIncubatorActive = () =>
   useProductionMutation(async (v: { id: string; active: boolean }) => check(await core().from("incubators").update({ is_active: v.active }).eq("id", v.id)));
+
+export const useHarvest = () =>
+  useProductionMutation(async (v: { batchId: string; day: string; balut: number; penoy: number; locationId: string; note: string | null }) =>
+    check<{ rejects: number }>(
+      await core().rpc("harvest_batch", {
+        p_batch_id: v.batchId,
+        p_harvested_on: v.day,
+        p_balut: v.balut,
+        p_penoy: v.penoy,
+        p_location_id: v.locationId,
+        p_note: v.note,
+      }),
+    ),
+  );
+
+export const COOKINGS_PAGE = 10;
+
+export const useCookings = (page: number) =>
+  useQuery({
+    queryKey: ["production", "cookings", page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await core()
+        .from("v_cookings")
+        .select("*", { count: "exact" })
+        .order("cooked_on", { ascending: false })
+        .order("ref_no", { ascending: false })
+        .range(page * COOKINGS_PAGE, page * COOKINGS_PAGE + COOKINGS_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as CookingRow[], total: res.count ?? 0 };
+    },
+  });
+
+/** Harvested batches to name on a cooking (the latest 20 is plenty for a pick list). */
+export const useHarvestedBatches = () =>
+  useQuery({
+    queryKey: ["production", "harvested"],
+    queryFn: async () =>
+      check<{ id: string; ref_no: string }[]>(
+        await core().from("v_batches").select("id, ref_no").not("harvested_on", "is", null).order("harvested_on", { ascending: false }).order("ref_no", { ascending: false }).limit(20),
+      ),
+  });
+
+export const useRecordCooking = () =>
+  useProductionMutation(async (v: { fromId: string; locationId: string; day: string; rawIn: number; cookedOut: number; batchId: string | null; note: string | null }) =>
+    check<{ ref_no: string; losses: number }>(
+      await core().rpc("record_cooking", {
+        p_from_location_id: v.fromId,
+        p_location_id: v.locationId,
+        p_cooked_on: v.day,
+        p_raw_in: v.rawIn,
+        p_cooked_out: v.cookedOut,
+        p_batch_id: v.batchId,
+        p_note: v.note,
+      }),
+    ),
+  );
+
+export const useRecovery = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["production", "recovery", from, to],
+    queryFn: async () => {
+      const [rec, cook] = await Promise.all([
+        core().rpc("recovery_by_supplier", { p_from: from, p_to: to }),
+        core().rpc("cooking_totals", { p_from: from, p_to: to }).single(),
+      ]);
+      return { suppliers: check<RecoveryRow[]>(rec), cooking: check(cook) as { cookings: number; raw_in: number; cooked_out: number; losses: number } };
+    },
+  });

@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation";
+export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation" | "harvest" | "cooking";
 
 export const movementLabel: Record<MovementKind, string> = {
   opening: "Opening stock",
@@ -13,6 +13,8 @@ export const movementLabel: Record<MovementKind, string> = {
   count: "Count",
   sale: "Sale",
   incubation: "Into incubator",
+  harvest: "Harvest",
+  cooking: "Cooking",
 };
 
 /** Kinds that send stock from one location to another. */
