@@ -426,10 +426,10 @@ const useFor = {
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
-  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
+  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement"],
-  finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up"],
+  finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
   egg_collector: [P, "Clock in/out, tasks"],
@@ -672,6 +672,32 @@ const run = await assign("Cooking area", "Kalilangan store", 0, [["Cooked balut"
 must(await warehouse.schema("core").rpc("dispatch_out", { p_dispatch_id: run.id }), "dispatch");
 await assign("Cooking area", "Valencia store", 1, [["Cooked balut", 30]]);
 console.log("✓ Logistics: multicab MAB 1234; 40 cooked balut on the road to Kalilangan with Tony Lim; 30 planned for Valencia tomorrow");
+
+// ---- 23. Wholesale: two resellers, one order delivered and part-paid, one to deliver tomorrow ---
+must(
+  await warehouse.schema("core").from("wholesale_customers").insert([
+    { name: "Malaybalay Balut Traders", contact_name: "Rosa Gomez", phone: "09171234567", address: "Public market, Malaybalay City", terms_days: 15, credit_limit: 10000, min_order_qty: 100 },
+    { name: "Maramag Market Resellers", contact_name: "Ben Cruz", phone: "09181234567", address: "Maramag public market", terms_days: 0, min_order_qty: 50 },
+  ]),
+  "wholesale customers",
+);
+const wsCustomers = Object.fromEntries(must(await admin.schema("core").from("wholesale_customers").select("id, name"), "customers").map((c) => [c.name, c.id]));
+const wholesaleOrder = async (customer, offset, qty, fee, note = null) =>
+  must(
+    await warehouse.schema("core").rpc("create_wholesale_order", {
+      p_customer_id: wsCustomers[customer], p_location_id: loc["Main warehouse"], p_deliver_on: manilaDay(offset),
+      p_lines: [{ product_id: prd["Raw balut"], qty }], p_delivery_fee: fee, p_note: note,
+    }),
+    `wholesale order for ${customer}`,
+  );
+const wso1 = await wholesaleOrder("Malaybalay Balut Traders", 0, 120, 60, "Deliver with the morning run");
+must(await warehouse.schema("core").rpc("deliver_wholesale_order", { p_order_id: wso1.id }), "deliver wholesale");
+must(
+  await finance.schema("core").rpc("record_wholesale_payment", { p_order_id: wso1.id, p_amount: 600, p_method: "gcash", p_reference: "GC 5521 0098", p_note: "Down payment" }),
+  "wholesale payment",
+);
+await wholesaleOrder("Maramag Market Resellers", 1, 60, 0);
+console.log("✓ Wholesale: Malaybalay Balut Traders got 120 raw balut (₱1,620, ₱600 paid, rest due in 15 days); Maramag orders 60 for tomorrow");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
