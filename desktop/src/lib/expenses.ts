@@ -151,3 +151,27 @@ export async function openReceipt(path: string) {
   if ("__TAURI_INTERNALS__" in window) await openUrl(res.data.signedUrl);
   else window.open(res.data.signedUrl, "_blank", "noopener");
 }
+
+export interface BudgetRow {
+  branch_id: string | null;
+  branch_name: string;
+  category_id: string;
+  category_name: string;
+  budget: number | null;
+  spent: number;
+  pending: number;
+}
+
+/** Budget vs actual for one month: one row per branch × category with a budget or spending (a few dozen at most). */
+export const useBudgets = (month: string) =>
+  useQuery({
+    queryKey: ["expenses", "budgets", month],
+    queryFn: async () => check<BudgetRow[]>(await core().rpc("budget_vs_actual", { p_month: `${month}-01` })),
+  });
+
+export const useSetBudget = () =>
+  useExpenseMutation(async (v: { month: string; branchId: string | null; categoryId: string; amount: number }) =>
+    check(await core().rpc("set_budget", { p_month: `${v.month}-01`, p_branch_id: v.branchId, p_category_id: v.categoryId, p_amount: v.amount })),
+  );
+
+export const useCopyBudgets = () => useExpenseMutation(async (month: string) => check<number>(await core().rpc("copy_budgets", { p_month: `${month}-01` })));

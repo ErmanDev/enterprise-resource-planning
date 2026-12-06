@@ -421,14 +421,14 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
-  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
+  warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count; Equipment & supplies: register, dispose"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
-  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood; Costs & profit: product costs, profit by branch and product, rates"],
+  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood, Budget tab (head-office electricity is over); Costs & profit: product costs, profit by branch and product, rates"],
   finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
@@ -760,6 +760,45 @@ const receiptPath = `${diesel.id}/petron-receipt.pdf`;
 must(await warehouse.storage.from("receipts").upload(receiptPath, receiptPdf, { contentType: "application/pdf" }), "upload receipt");
 must(await warehouse.schema("core").rpc("attach_receipt", { p_expense_id: diesel.id, p_path: receiptPath }), "attach receipt");
 console.log("✓ Expenses: electricity ₱3,250 approved; Valencia firewood ₱450 and diesel ₱1,200 (with receipt) waiting");
+
+// ---- 26. Budgets (finance supervisor), equipment and supplies ----------------------
+const month = `${manilaDay(0).slice(0, 7)}-01`;
+for (const [branchName, category, amount] of [
+  ["Valencia", "Firewood or cooking fuel", 3000],
+  ["Valencia", "Chili", 500],
+  ["Valencia", "Electricity", 2500],
+  [null, "Electricity", 3000],
+  [null, "Fuel", 2000],
+]) {
+  must(
+    await finSup.schema("core").rpc("set_budget", { p_month: month, p_branch_id: branchName ? branch[branchName] : null, p_category_id: cat[category], p_amount: amount }),
+    `budget ${category}`,
+  );
+}
+const equipment = async (client, row) => must(await client.schema("core").from("equipment").insert(row).select("ref_no").single(), `equipment ${row.name}`);
+for (const n of [1, 2]) {
+  await equipment(warehouse, {
+    name: `Incubator No. ${n}`, type: "Incubator", asset_class: "repairable", serial_no: `INC-2024-00${n}`,
+    acquired_on: day(-400), purchase_cost: 85000, replacement_cost: 95000,
+  });
+}
+await equipment(bm, { name: "Ice box, 100 L", type: "Ice box", asset_class: "durable", branch_id: branch.Valencia, acquired_on: day(-200), purchase_cost: 3500, replacement_cost: 4000 });
+await equipment(bm, {
+  name: "Weighing scale", type: "Weighing scale", asset_class: "repairable", branch_id: branch.Valencia, responsible_id: pedro.id,
+  condition: "needs_repair", note: "Reads 20 g heavy", acquired_on: day(-150), purchase_cost: 1500, replacement_cost: 1800,
+});
+await equipment(bm, { name: "POS phone", type: "Phone", asset_class: "repairable", branch_id: branch.Valencia, responsible_id: pedro.id, serial_no: "IMEI 3567 8901 2345 678", acquired_on: day(-90), purchase_cost: 7990, replacement_cost: 7990 });
+const supply = async (client, name, unit, branchName, reorder, moves) => {
+  const s = must(
+    await client.schema("core").from("supplies").insert({ name, unit, branch_id: branchName ? branch[branchName] : null, reorder_level: reorder }).select("id").single(),
+    `supply ${name}`,
+  );
+  for (const [kind, qty, note] of moves) must(await client.schema("core").rpc("record_supply", { p_supply_id: s.id, p_kind: kind, p_qty: qty, p_note: note ?? null }), `supply ${name} ${kind}`);
+};
+await supply(bm, "Egg trays", "pcs", "Valencia", 50, [["received", 200, "From the warehouse"], ["used", 170]]);
+await supply(bm, "Packaging bags", "packs", "Valencia", 5, [["received", 20]]);
+await supply(warehouse, "Cleaning supplies", "sets", null, 2, [["received", 6], ["used", 1]]);
+console.log("✓ Budgets for this month (head-office electricity ₱3,000, spent ₱3,250); 5 pieces of equipment (Valencia scale needs repair); egg trays low at Valencia");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
