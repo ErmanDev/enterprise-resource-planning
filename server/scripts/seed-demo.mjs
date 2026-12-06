@@ -421,14 +421,14 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia"],
   coo: [D, "Same areas as the CEO"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count"],
   head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
-  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Costs & profit: rates, batch costs, wholesale profit (known after BAT-0001 is harvested)"],
+  finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood; Costs & profit: rates, batch costs, wholesale profit (known after BAT-0001 is harvested)"],
   finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
   cooking_staff: [DP, "Desktop: Production → Cooking (raw in, cooked out, losses) · Phone: clock in/out, tasks"],
@@ -709,6 +709,46 @@ for (const [code, amount, note] of [
   must(await finSup.schema("core").rpc("set_cost_rate", { p_code: code, p_amount: amount, p_effective_from: manilaDay(0), p_note: note }), `rate ${code}`);
 }
 console.log("✓ Costing: incubation ₱0.80 and overhead ₱0.50 per egg, delivery ₱0.30 per unit");
+
+// ---- 25. Expenses: one approved, two waiting (one with a receipt) ------------------
+const cat = Object.fromEntries(must(await admin.schema("core").from("expense_categories").select("id, name"), "categories").map((c) => [c.name, c.id]));
+const expense = async (client, branchName, category, amount, description, payee, paidWith, noReceipt = null) =>
+  must(
+    await client.schema("core").rpc("submit_expense", {
+      p_spent_on: manilaDay(0), p_category_id: cat[category], p_branch_id: branchName ? branch[branchName] : null, p_amount: amount,
+      p_description: description, p_payee: payee, p_paid_with: paidWith, p_no_receipt_reason: noReceipt,
+    }),
+    `expense ${description}`,
+  );
+await expense(bm, "Valencia", "Firewood or cooking fuel", 450, "Firewood for the cooking pot", "Market stall", "cash", "Market vendor gives no receipts");
+const power = await expense(finance, null, "Electricity", 3250, "November electricity, head office", "BUSECO", "bank", "Bill to follow by email");
+must(await finSup.schema("core").rpc("decide_expense", { p_expense_id: power.id, p_approve: true, p_note: null }), "approve expense");
+const diesel = await expense(warehouse, null, "Fuel", 1200, "Diesel for the multicab MAB 1234", "Petron Valencia", "cash");
+// A one-page PDF receipt so the receipt viewer has something to open.
+const receiptPdf = (() => {
+  const text = "BT /F1 14 Tf 40 120 Td (PETRON VALENCIA - OFFICIAL RECEIPT) Tj 0 -24 Td (Diesel 21.5 L) Tj 0 -24 Td (Total PHP 1,200.00) Tj ET";
+  const objs = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 360 180] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${text.length} >>\nstream\n${text}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objs.map((o, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+})();
+const receiptPath = `${diesel.id}/petron-receipt.pdf`;
+must(await warehouse.storage.from("receipts").upload(receiptPath, receiptPdf, { contentType: "application/pdf" }), "upload receipt");
+must(await warehouse.schema("core").rpc("attach_receipt", { p_expense_id: diesel.id, p_path: receiptPath }), "attach receipt");
+console.log("✓ Expenses: electricity ₱3,250 approved; Valencia firewood ₱450 and diesel ₱1,200 (with receipt) waiting");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
