@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Button, Field, Input, Select, Textarea } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
+import Concerns from "../components/comms/Concerns";
+import Messages from "../components/comms/Messages";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
@@ -11,6 +13,7 @@ import {
   announcementKindTone,
   useAcknowledge,
   useAnnouncements,
+  useAttention,
   useNotAcknowledged,
   usePostAnnouncement,
   type AnnouncementKind,
@@ -19,10 +22,17 @@ import {
 import { timeAgo } from "../lib/format";
 import { useBranches, useDepartments } from "../lib/setup";
 
-/** Announcements, instructions and recognition from management, acknowledged by staff. */
+/** Announcements to acknowledge, messages between staff, and concerns raised with management. */
 export default function Communication() {
   const { can } = useAuth();
-  const tabs = [{ key: "mine", label: "Announcements" }, ...(can("comms.announce") ? [{ key: "posted", label: "Posted (who read them)" }] : [])];
+  const a = useAttention().data;
+  const count = (n: number | undefined) => (n ? ` (${n})` : "");
+  const tabs = [
+    { key: "mine", label: `Announcements${count(a?.announcements_to_ack)}` },
+    { key: "messages", label: `Messages${count(a?.unread_messages)}` },
+    { key: "concerns", label: `Concerns & feedback${count(can("concern.review") || can("concern.confidential") ? a?.concerns_to_review : 0)}` },
+    ...(can("comms.announce") ? [{ key: "posted", label: "Posted (who read them)" }] : []),
+  ];
   const [tab, setTab] = useTab(tabs);
   const [posting, setPosting] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
@@ -34,9 +44,9 @@ export default function Communication() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Megaphone className="size-6 text-stone-500" /> Communication
           </h1>
-          <p className="text-sm text-stone-500">Announcements and instructions from management. Acknowledge each one so management knows you've read it.</p>
+          <p className="text-sm text-stone-500">Announcements from management, messages with colleagues, and concerns you raise. Everything is kept on record.</p>
         </div>
-        {can("comms.announce") && !posting && (
+        {can("comms.announce") && !posting && (tab === "mine" || tab === "posted") && (
           <Button
             variant="primary"
             onClick={() => {
@@ -59,8 +69,16 @@ export default function Communication() {
       ) : (
         <>
           <Tabs tabs={tabs} tab={tab} onTab={setTab} />
-          {saved && <p className="text-sm text-emerald-700">{saved}</p>}
-          <AnnouncementList key={tab} view={tab === "posted" ? "posted" : "mine"} />
+          {tab === "messages" ? (
+            <Messages />
+          ) : tab === "concerns" ? (
+            <Concerns />
+          ) : (
+            <>
+              {saved && <p className="text-sm text-emerald-700">{saved}</p>}
+              <AnnouncementList key={tab} view={tab === "posted" ? "posted" : "mine"} />
+            </>
+          )}
         </>
       )}
     </div>

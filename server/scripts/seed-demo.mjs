@@ -421,7 +421,7 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low, resolve the ice box once approved; Communication: post to Valencia"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low, resolve the ice box once approved; Communication: post to Valencia, answer Mario's late-eggs concern, the Valencia team group"],
   coo: [D, "Same areas as the CEO; Equipment & supplies → Reports: approve or turn down the Valencia ice box replacement"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
@@ -435,7 +435,7 @@ const useFor = {
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
   kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
-  vendor: [P, "Today's report (works offline), clock in/out, tasks; acknowledge Valencia's thank-you; follow the ice box report"],
+  vendor: [P, "Today's report (works offline), clock in/out, tasks; acknowledge Valencia's thank-you; follow the ice box report; read the CEO's message; follow the late-eggs concern"],
   delivery_driver: [P, "My deliveries (DSP-0001 to Kalilangan); record money picked up from the Kalilangan kiosk; clock in/out, tasks"],
 };
 const accounts = [
@@ -827,6 +827,19 @@ const cracked = await reportProblem(vendor, "damaged", "repair", "POS phone", "C
 must(await bm.schema("core").rpc("resolve_equipment_report", { p_id: cracked.id, p_note: "Screen replaced at the phone shop", p_condition: "good", p_cost: 850 }), "resolve report");
 await reportProblem(attendant, "insufficient", "supplies", null, "Running out of paper bags at the kiosk");
 console.log("✓ Announcements: the CEO's clock-in instruction (3 acknowledged), Valencia's thank-you, HR to finance; equipment reports: ice box replacement waiting for the COO, POS phone repaired, kiosk needs bags");
+
+// ---- 28. Concerns and messages -----------------------------------------------------
+const [vendorId, driverId, finSupId] = [await staffId("vendor"), await staffId("delivery_driver"), await staffId("finance_supervisor")];
+const late = must(await vendor.schema("core").rpc("submit_concern", { p_kind: "concern", p_subject: "Eggs arrive late", p_body: "The morning delivery came at 10 two days in a row, so we start selling late.", p_confidential: false }), "concern");
+must(await bm.schema("core").rpc("reply_to_concern", { p_id: late.id, p_body: "I'll ask the warehouse to load Valencia first." }), "reply");
+const vinegar = must(await attendant.schema("core").rpc("submit_concern", { p_kind: "suggestion", p_subject: "Free vinegar with 5 balut", p_body: "Customers keep asking for it; other stalls give it.", p_confidential: false }), "suggestion");
+must(await coo.schema("core").rpc("resolve_concern", { p_id: vinegar.id, p_note: "Yes, from next week. Vinegar sachets come with the Friday delivery." }), "resolve");
+must(await prodStaff.schema("core").rpc("submit_concern", { p_kind: "question", p_subject: "My SSS contribution", p_body: "My payslip shows a lower SSS contribution than last month. Can HR check?", p_confidential: true }), "confidential");
+const dm = must(await ceo.schema("core").rpc("start_conversation", { p_member_ids: [vendorId], p_body: "Good work this week, Mario. Keep it up.", p_title: null }), "dm");
+must(await vendor.schema("core").rpc("send_message", { p_conversation_id: dm, p_body: "Salamat po, sir!" }), "dm reply");
+must(await bm.schema("core").rpc("start_conversation", { p_member_ids: [vendorId, driverId], p_body: "Truck arrives at 6 tomorrow. Please be at the store by 5:45.", p_title: "Valencia team" }), "group");
+must(await coo.schema("core").rpc("start_conversation", { p_member_ids: [finSupId], p_body: "Can you send me December's budget vs actual by Friday?", p_title: null }), "coo dm");
+console.log("✓ Concerns: late eggs (Valencia, being looked at), free vinegar (resolved by the COO), a confidential SSS question for HR; messages: CEO to Mario, the Valencia team group, COO to finance");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
