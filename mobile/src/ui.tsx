@@ -3,9 +3,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type T
 
 /** Same palette as the desktop app (desktop/src/index.css), all AA on white. */
 export const color = {
-  brand: "#b45309",
-  brandDark: "#a4560d",
-  brandSoft: "#fffaeb",
+  brand: "#1e3a6e",
+  brandDark: "#172e58",
+  brandSoft: "#f0f4fa",
   success: "#047857",
   danger: "#b91c1c",
   dangerSolid: "#dc2626",
