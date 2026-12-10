@@ -22,6 +22,7 @@ supabase/
   seed.sql                        local dev data: PB business unit, 3 branches, departments
 scripts/
   seed-demo.mjs                   demo staff + requests through the real workflow (local only)
+  bootstrap-ceo.mjs               first login (the CEO) on a fresh hosted database
 tests/
   hr_workflow_smoke.sql           HR / approval / role-lock checks (rolled back)
   products_smoke.sql              products, price history and price permissions (rolled back)
@@ -81,12 +82,6 @@ npx supabase db reset       # re-applies migrations + seed.sql
 pnpm seed:demo              # one login per role -> demo-credentials.md (git-ignored)
 ```
 
-Create the first CEO in production (SQL editor, after creating the CEO's login in Auth):
-
-```sql
-select hr.bootstrap_ceo('<auth user id>', 'First', 'Last', '09XXXXXXXXX');
-```
-
 Tests:
 
 ```powershell
@@ -121,14 +116,44 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages
 
 ## Deploying to the cloud project
 
+One-time setup for a new hosted project (region: Southeast Asia / Singapore). Run from `server/`.
+
 ```powershell
-npx supabase link --project-ref <project-ref>
-npx supabase db push                          # migrations
-npx supabase functions deploy staff-login     # Edge Function
+npx supabase link --project-ref <project-ref>   # asks for the database password
+npx supabase config push                        # API schemas (core, hr), auth: no public sign-up, 8-char passwords
+npx supabase db push --include-seed             # all migrations + seed.sql (business unit, 3 branches, departments)
+npx supabase functions deploy staff-login       # Edge Function HR uses to create logins
 ```
 
-In the dashboard, also set **Auth → Password minimum length** to 8 (the local `config.jsonc` value
-does not travel with `db push`).
+Then create the first login, the CEO. Put the project URL and the **secret** key (dashboard →
+Project Settings → API keys) in `server/.env.production.local` (git-ignored, never commit):
+
+```
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_...
+```
+
+```powershell
+node --env-file=.env.production.local scripts/bootstrap-ceo.mjs "First" "Last" "09XXXXXXXXX"
+```
+
+It prints login ID `EMP-0001` and a one-time password; the CEO chooses their own at first sign-in.
+A second run is refused (`A CEO already exists`). Everyone else goes through the app: HR registers,
+the CEO approves, HR clicks **Create login**.
+
+Never run `seed:demo` against the hosted project (it refuses non-local URLs anyway).
+
+Later schema changes: `npx supabase db push` (and `functions deploy` if the function changed).
+
+### Pointing the apps at it
+
+The apps only ever get the project URL and the **publishable** key (safe to ship inside an app).
+
+- **Desktop:** `desktop/.env.production.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`,
+  then `pnpm tauri build` in `desktop/`.
+- **Phone (Android APK):** the `preview` profile in `mobile/eas.json` holds `EXPO_PUBLIC_SUPABASE_URL`
+  and `EXPO_PUBLIC_SUPABASE_ANON_KEY`. In `mobile/`: `npx eas-cli@latest login` (once), then
+  `npx eas-cli@latest build -p android --profile preview`. EAS prints a link to download the `.apk`.
 
 ## Rules for new migrations
 
