@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { hr } from "../lib/supabase";
@@ -11,6 +11,7 @@ import ApprovalsCard from "./ApprovalsCard";
 import DailyReportCard from "./DailyReportCard";
 import DriverCard from "./DriverCard";
 import EquipmentCard from "./EquipmentCard";
+import { Menu, MenuButton, sectionLabel, useMenuCounts, type Section } from "./Menu";
 import MessagesCard from "./MessagesCard";
 import SellCard from "./SellCard";
 
@@ -55,6 +56,9 @@ export default function Home() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [section, setSection] = useState<Section>("home");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const counts = useMenuCounts(refreshKey);
 
   const load = useCallback(async () => {
     if (!me) return;
@@ -81,6 +85,16 @@ export default function Home() {
     void load();
   }, [load]);
 
+  // Android back goes to Home from another section instead of leaving the app.
+  useEffect(() => {
+    if (section === "home") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setSection("home");
+      return true;
+    });
+    return () => sub.remove();
+  }, [section]);
+
   /** Runs one server action, then reloads; the server's message is shown as-is if it refuses. */
   async function act(key: string, call: () => PromiseLike<{ error: { message: string } | null }>) {
     setBusy(key);
@@ -100,6 +114,8 @@ export default function Home() {
     );
   }
 
+  const detail = `${profile.position_title ?? ""}${profile.branch_name ? ` · ${profile.branch_name}` : ""}`;
+  const sections: Section[] = canApprove ? ["home", "approvals", "messages", "concerns", "equipment"] : ["home", "messages", "concerns", "equipment"];
   const open = attendance.find((r) => r.time_in && !r.time_out);
   const today = attendance.find((r) => r.work_date === todayManila());
 
@@ -110,94 +126,111 @@ export default function Home() {
             void load();
           }} />}>
         <View style={s.header}>
+          <MenuButton onPress={() => setMenuOpen(true)} dot={Object.values(counts).some((n) => n > 0)} />
           <View style={{ flex: 1 }}>
             <Text style={s.name} accessibilityRole="header">
-              {profile.first_name} {profile.last_name}
+              {section === "home" ? `${profile.first_name} ${profile.last_name}` : sectionLabel[section]}
             </Text>
-            <Text style={s.muted}>
-              {profile.position_title}
-              {profile.branch_name ? ` · ${profile.branch_name}` : ""}
-            </Text>
+            <Text style={s.muted}>{section === "home" ? detail : `${profile.first_name} ${profile.last_name}`}</Text>
           </View>
-          <Button label="Sign out" onPress={() => void signOut()} />
         </View>
 
         {error && <ErrorText>{error}</ErrorText>}
 
-        <AnnouncementsCard refreshKey={refreshKey} />
+        {section === "home" && (
+          <>
+            <AnnouncementsCard refreshKey={refreshKey} />
 
-        {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
+            {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
-        {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
+            {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
 
-        {me && <DriverCard refreshKey={refreshKey} />}
+            {me && <DriverCard refreshKey={refreshKey} />}
 
-        {canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
-
-        <Card title="My shift">
-          {loading ? (
-            <Text style={s.muted}>Loading…</Text>
-          ) : open ? (
-            <>
-              <Text style={s.body16}>
-                Clocked in at <Text style={s.strong}>{clockTime(open.time_in)}</Text> · {attendanceLabel[open.status]}
-              </Text>
-              <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", () => hr().rpc("clock_out", { p_note: null }))} />
-            </>
-          ) : today ? (
-            <Text style={s.body16}>
-              Today: <Text style={s.strong}>{attendanceLabel[today.status]}</Text>
-              {today.time_in ? ` · ${clockTime(today.time_in)} – ${clockTime(today.time_out)}` : ""}
-              {today.source === "manager" ? `\nRecorded by ${today.recorded_by_name ?? "a manager"}` : ""}
-            </Text>
-          ) : (
-            <>
-              <Text style={s.muted}>{"You haven't clocked in today. The time comes from the server, in Manila time."}</Text>
-              <Button label="Clock in" variant="primary" busy={busy === "in"} disabled={busy !== null} onPress={() => void act("in", () => hr().rpc("clock_in", { p_note: null }))} />
-            </>
-          )}
-        </Card>
-
-        <Card title={`My tasks${tasks.length ? ` (${tasks.length})` : ""}`}>
-          {loading ? (
-            <Text style={s.muted}>Loading…</Text>
-          ) : tasks.length === 0 ? (
-            <Text style={s.muted}>Nothing open. Nice work.</Text>
-          ) : (
-            tasks.map((t) => (
-              <View key={t.id} style={s.task}>
-                <Text style={s.taskTitle}>{t.title}</Text>
-                <Text style={[s.small, t.overdue && s.overdue]}>
-                  {[
-                    t.status === "in_progress" ? "In progress" : "To do",
-                    t.priority === "high" || t.priority === "urgent" ? (t.priority === "urgent" ? "Urgent" : "High") : null,
-                    t.due_on ? `${t.overdue ? "Overdue · due" : "Due"} ${shortDate(t.due_on)}` : null,
-                    t.assigned_by_name ? `From ${t.assigned_by_name}` : null,
-                    t.ref_no,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+            <Card title="My shift">
+              {loading ? (
+                <Text style={s.muted}>Loading…</Text>
+              ) : open ? (
+                <>
+                  <Text style={s.body16}>
+                    Clocked in at <Text style={s.strong}>{clockTime(open.time_in)}</Text> · {attendanceLabel[open.status]}
+                  </Text>
+                  <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", () => hr().rpc("clock_out", { p_note: null }))} />
+                </>
+              ) : today ? (
+                <Text style={s.body16}>
+                  Today: <Text style={s.strong}>{attendanceLabel[today.status]}</Text>
+                  {today.time_in ? ` · ${clockTime(today.time_in)} – ${clockTime(today.time_out)}` : ""}
+                  {today.source === "manager" ? `\nRecorded by ${today.recorded_by_name ?? "a manager"}` : ""}
                 </Text>
-                <View style={s.actions}>
-                  {t.status === "todo" && (
-                    <View style={{ flex: 1 }}>
-                      <Button label="Start" busy={busy === `start:${t.id}`} disabled={busy !== null} onPress={() => void act(`start:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "in_progress" }))} />
+              ) : (
+                <>
+                  <Text style={s.muted}>{"You haven't clocked in today. The time comes from the server, in Manila time."}</Text>
+                  <Button label="Clock in" variant="primary" busy={busy === "in"} disabled={busy !== null} onPress={() => void act("in", () => hr().rpc("clock_in", { p_note: null }))} />
+                </>
+              )}
+            </Card>
+
+            <Card title={`My tasks${tasks.length ? ` (${tasks.length})` : ""}`}>
+              {loading ? (
+                <Text style={s.muted}>Loading…</Text>
+              ) : tasks.length === 0 ? (
+                <Text style={s.muted}>Nothing open. Nice work.</Text>
+              ) : (
+                tasks.map((t) => (
+                  <View key={t.id} style={s.task}>
+                    <Text style={s.taskTitle}>{t.title}</Text>
+                    <Text style={[s.small, t.overdue && s.overdue]}>
+                      {[
+                        t.status === "in_progress" ? "In progress" : "To do",
+                        t.priority === "high" || t.priority === "urgent" ? (t.priority === "urgent" ? "Urgent" : "High") : null,
+                        t.due_on ? `${t.overdue ? "Overdue · due" : "Due"} ${shortDate(t.due_on)}` : null,
+                        t.assigned_by_name ? `From ${t.assigned_by_name}` : null,
+                        t.ref_no,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                    <View style={s.actions}>
+                      {t.status === "todo" && (
+                        <View style={{ flex: 1 }}>
+                          <Button label="Start" busy={busy === `start:${t.id}`} disabled={busy !== null} onPress={() => void act(`start:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "in_progress" }))} />
+                        </View>
+                      )}
+                      <View style={{ flex: 1 }}>
+                        <Button label="Done" variant="success" busy={busy === `done:${t.id}`} disabled={busy !== null} onPress={() => void act(`done:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "done" }))} />
+                      </View>
                     </View>
-                  )}
-                  <View style={{ flex: 1 }}>
-                    <Button label="Done" variant="success" busy={busy === `done:${t.id}`} disabled={busy !== null} onPress={() => void act(`done:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "done" }))} />
                   </View>
-                </View>
-              </View>
-            ))
-          )}
-        </Card>
-        {me && <MessagesCard me={me} refreshKey={refreshKey} />}
+                ))
+              )}
+            </Card>
+          </>
+        )}
 
-        <ConcernsCard refreshKey={refreshKey} />
-
-        <EquipmentCard refreshKey={refreshKey} />
+        {section === "approvals" && canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
+        {section === "messages" && me && <MessagesCard me={me} refreshKey={refreshKey} />}
+        {section === "concerns" && <ConcernsCard refreshKey={refreshKey} />}
+        {section === "equipment" && <EquipmentCard refreshKey={refreshKey} />}
       </ScrollView>
+      <Menu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        current={section}
+        sections={sections}
+        counts={counts}
+        name={`${profile.first_name} ${profile.last_name}`}
+        detail={detail}
+        onPick={(sec) => {
+          setSection(sec);
+          setMenuOpen(false);
+          setRefreshKey((k) => k + 1);
+        }}
+        onSignOut={() => {
+          setMenuOpen(false);
+          void signOut();
+        }}
+      />
     </SafeAreaView>
   );
 }
