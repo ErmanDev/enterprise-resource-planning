@@ -127,3 +127,79 @@ export const useRecordSupply = () =>
   useEquipmentMutation(async (v: { id: string; kind: SupplyKind; qty: number; note: string | null }) =>
     check<number>(await core().rpc("record_supply", { p_supply_id: v.id, p_kind: v.kind, p_qty: v.qty, p_note: v.note })),
   );
+
+export type ReportKind = "damaged" | "missing" | "defective" | "insufficient";
+export const reportKindLabel: Record<ReportKind, string> = { damaged: "Damaged", missing: "Missing", defective: "Defective", insufficient: "Not enough" };
+export type ReportRequest = "none" | "repair" | "replacement" | "supplies";
+export const requestLabel: Record<ReportRequest, string> = { none: "Just reporting", repair: "Repair", replacement: "Replacement", supplies: "More supplies" };
+export type ReportStatus = "open" | "approved" | "rejected" | "resolved";
+export const reportStatusLabel: Record<ReportStatus, string> = { open: "Open", approved: "Approved", rejected: "Turned down", resolved: "Resolved" };
+export const reportStatusTone = { open: "amber", approved: "blue", rejected: "red", resolved: "green" } as const;
+
+export interface EquipmentReportRow {
+  id: string;
+  ref_no: string;
+  kind: ReportKind;
+  request: ReportRequest;
+  status: ReportStatus;
+  description: string;
+  equipment_id: string | null;
+  equipment_ref: string | null;
+  equipment_name: string | null;
+  equipment_condition: Condition | null;
+  supply_id: string | null;
+  supply_name: string | null;
+  branch_name: string;
+  reported_by_name: string | null;
+  reported_at: string;
+  decided_by_name: string | null;
+  decision_note: string | null;
+  resolved_by_name: string | null;
+  resolved_at: string | null;
+  resolution_note: string | null;
+  resolution_cost: number | null;
+  is_mine: boolean;
+  can_decide: boolean;
+  can_resolve: boolean;
+}
+
+export const REPORTS_PAGE = 7;
+
+/** "active" = open or approved (still to be done). */
+export const useEquipmentReports = (status: "active" | ReportStatus | "", page: number) =>
+  useQuery({
+    queryKey: ["equipment", "reports", status, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      let q = core().from("v_equipment_reports").select("*", { count: "exact" });
+      if (status === "active") q = q.in("status", ["open", "approved"]);
+      else if (status) q = q.eq("status", status);
+      const res = await q.order("reported_at", { ascending: false }).order("id").range(page * REPORTS_PAGE, page * REPORTS_PAGE + REPORTS_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as EquipmentReportRow[], total: res.count ?? 0 };
+    },
+  });
+
+/** What this person can report on (their branch's equipment and supplies): a short list. */
+export const useReportItems = () =>
+  useQuery({
+    queryKey: ["equipment", "report-items"],
+    queryFn: async () => check<{ item: "equipment" | "supply"; id: string; label: string; branch_name: string }[]>(await core().rpc("my_report_items")),
+  });
+
+export const useReportProblem = () =>
+  useEquipmentMutation(async (v: { kind: ReportKind; request: ReportRequest; equipmentId: string | null; supplyId: string | null; description: string }) =>
+    check<{ ref_no: string }>(
+      await core().rpc("report_equipment_problem", { p_kind: v.kind, p_request: v.request, p_equipment_id: v.equipmentId, p_supply_id: v.supplyId, p_description: v.description }),
+    ),
+  );
+
+export const useDecideRequest = () =>
+  useEquipmentMutation(async (v: { id: string; approve: boolean; note: string | null }) =>
+    check(await core().rpc("decide_equipment_request", { p_id: v.id, p_approve: v.approve, p_note: v.note })),
+  );
+
+export const useResolveReport = () =>
+  useEquipmentMutation(async (v: { id: string; note: string; condition: Condition | null; cost: number | null }) =>
+    check(await core().rpc("resolve_equipment_report", { p_id: v.id, p_note: v.note, p_condition: v.condition, p_cost: v.cost })),
+  );

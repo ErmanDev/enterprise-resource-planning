@@ -12,8 +12,18 @@ import {
   EQUIPMENT_PAGE,
   ownershipLabel,
   SUPPLIES_PAGE,
+  REPORTS_PAGE,
+  reportKindLabel,
+  reportStatusLabel,
+  reportStatusTone,
+  requestLabel,
   useAddSupply,
+  useDecideRequest,
   useDisposeEquipment,
+  useEquipmentReports,
+  useReportItems,
+  useReportProblem,
+  useResolveReport,
   useEquipment,
   useRecordSupply,
   useSaveEquipment,
@@ -22,17 +32,22 @@ import {
   type AssetClass,
   type Condition,
   type EquipmentFilter,
+  type EquipmentReportRow,
+  type ReportKind,
+  type ReportRequest,
+  type ReportStatus,
   type EquipmentRow,
   type Ownership,
   type SupplyKind,
   type SupplyRow,
 } from "../lib/equipment";
-import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
+import { formatDate, formatInt, formatPeso, timeAgo, todayIso } from "../lib/format";
 import { useBranches } from "../lib/setup";
 
 const TABS = [
   { key: "equipment", label: "Equipment" },
   { key: "supplies", label: "Supplies" },
+  { key: "reports", label: "Reports & requests" },
 ];
 
 /** The equipment registry (who has what, in what condition) and supplies on hand per branch. */
@@ -40,7 +55,7 @@ export default function Equipment() {
   const { can } = useAuth();
   const [tab, setTab] = useTab(TABS);
   const [branch, setBranch] = useState("all");
-  const [editing, setEditing] = useState<EquipmentRow | "new" | "supply" | null>(null);
+  const [editing, setEditing] = useState<EquipmentRow | "new" | "supply" | "report" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const manage = can("asset.manage");
   const done = (msg: string | null) => {
@@ -57,26 +72,30 @@ export default function Equipment() {
           </h1>
           <p className="text-sm text-stone-500">Every incubator, scale, ice box and phone, where it is and who looks after it, plus the trays and packaging on hand.</p>
         </div>
-        {manage && !editing && (
+        {(manage || tab === "reports") && !editing && (
           <Button
             variant="primary"
             onClick={() => {
               setSaved(null);
-              setEditing(tab === "supplies" ? "supply" : "new");
+              setEditing(tab === "reports" ? "report" : tab === "supplies" ? "supply" : "new");
             }}
           >
-            <Plus className="size-4" /> {tab === "supplies" ? "Add supply" : "Add equipment"}
+            <Plus className="size-4" /> {tab === "reports" ? "Report a problem" : tab === "supplies" ? "Add supply" : "Add equipment"}
           </Button>
         )}
       </header>
-      {editing === "supply" ? (
+      {editing === "report" ? (
+        <ReportForm onDone={done} />
+      ) : editing === "supply" ? (
         <SupplyForm onDone={done} />
       ) : editing ? (
         <EquipmentForm item={editing === "new" ? null : editing} onDone={done} />
       ) : (
         <>
           <Tabs tabs={TABS} tab={tab} onTab={setTab} />
-          {tab === "supplies" ? (
+          {tab === "reports" ? (
+            <Reports saved={saved} />
+          ) : tab === "supplies" ? (
             <Supplies key={branch} branch={branch} onBranch={setBranch} saved={saved} />
           ) : (
             <EquipmentList branch={branch} onBranch={setBranch} saved={saved} onEdit={setEditing} />
@@ -532,6 +551,244 @@ function SupplyForm({ onDone }: { onDone: (msg: string | null) => void }) {
       <div className="flex gap-2">
         <Button type="submit" variant="primary" busy={add.isPending}>
           Add supply
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => onDone(null)}>
+          Back
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Reports({ saved }: { saved: string | null }) {
+  const [status, setStatus] = useState<"active" | ReportStatus | "">("active");
+  const [page, setPage] = useState(0);
+  const list = useEquipmentReports(status, page);
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <p className="flex-1 text-sm text-emerald-700">{saved}</p>
+        <Select
+          aria-label="Report status"
+          className="w-44!"
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as "active" | ReportStatus | "");
+            setPage(0);
+          }}
+        >
+          <option value="active">Still to do</option>
+          {Object.entries(reportStatusLabel).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+          <option value="">All</option>
+        </Select>
+      </header>
+      <QueryState query={list} isEmpty={(d) => d.rows.length === 0} empty="No reports here.">
+        {({ rows, total }) => (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[960px] text-sm">
+              <thead className="text-left text-xs text-stone-500">
+                <tr className="border-b border-stone-200">
+                  <th className="px-4 py-2">Report</th>
+                  <th className="px-3 py-2">Problem</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-4 py-2" />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {rows.map((r) => (
+                  <ReportLine key={r.id} r={r} />
+                ))}
+              </tbody>
+            </table>
+            <Pager page={page} total={total} size={REPORTS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          </div>
+        )}
+      </QueryState>
+    </section>
+  );
+}
+
+function ReportLine({ r }: { r: EquipmentReportRow }) {
+  const decide = useDecideRequest();
+  const resolve = useResolveReport();
+  const [mode, setMode] = useState<"reject" | "resolve" | null>(null);
+  const [note, setNote] = useState("");
+  const [condition, setCondition] = useState<Condition | "">("good");
+  const [cost, setCost] = useState("");
+  const error = decide.error ?? resolve.error;
+  return (
+    <tr className="align-top">
+      <td className="px-4 py-2">
+        {r.ref_no}
+        <span className="block text-xs text-stone-500">
+          {r.branch_name} · {timeAgo(r.reported_at)}
+        </span>
+      </td>
+      <td className="px-3 py-2">
+        <span className="font-medium">{r.equipment_name ?? r.supply_name ?? "No item picked"}</span>{" "}
+        <Badge tone={r.kind === "insufficient" ? "stone" : "amber"}>{reportKindLabel[r.kind]}</Badge>
+        {r.request !== "none" && <span className="ml-1 text-xs font-medium text-stone-600">· asks for {requestLabel[r.request].toLowerCase()}</span>}
+        <span className="block">{r.description}</span>
+        <span className="block text-xs text-stone-500">by {r.reported_by_name ?? "someone"}</span>
+      </td>
+      <td className="px-3 py-2">
+        <Badge tone={reportStatusTone[r.status]}>{reportStatusLabel[r.status]}</Badge>
+        {r.decided_by_name && (
+          <span className="block text-xs text-stone-500">
+            {r.decided_by_name}
+            {r.decision_note && `: ${r.decision_note}`}
+          </span>
+        )}
+        {r.resolution_note && (
+          <span className="block text-xs text-stone-500">
+            {r.resolution_note}
+            {r.resolution_cost !== null && ` · ${formatPeso(Number(r.resolution_cost))}`}
+            {r.resolved_by_name && ` · ${r.resolved_by_name}`}
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-2 text-right">
+        {mode === "reject" ? (
+          <form
+            aria-label={`Turn down ${r.ref_no}`}
+            className="flex items-center justify-end gap-2"
+            onSubmit={(x) => {
+              x.preventDefault();
+              decide.mutate({ id: r.id, approve: false, note });
+            }}
+          >
+            <Input aria-label="Reason" required placeholder="Why (the reporter sees it)" className="w-56!" value={note} onChange={(x) => setNote(x.target.value)} />
+            <Button type="submit" variant="danger" busy={decide.isPending}>
+              Turn down
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setMode(null)}>
+              Back
+            </Button>
+          </form>
+        ) : mode === "resolve" ? (
+          <form
+            aria-label={`Resolve ${r.ref_no}`}
+            className="flex flex-wrap items-center justify-end gap-2"
+            onSubmit={(x) => {
+              x.preventDefault();
+              resolve.mutate({ id: r.id, note, condition: r.equipment_id && condition ? condition : null, cost: cost.trim() ? Number(cost) : null });
+            }}
+          >
+            <Input aria-label="What was done" required placeholder="What was done" className="w-56!" value={note} onChange={(x) => setNote(x.target.value)} />
+            {r.equipment_id && (
+              <Select aria-label="Condition now" className="w-36!" value={condition} onChange={(x) => setCondition(x.target.value as Condition)}>
+                {Object.entries(conditionLabel).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    Now {label.toLowerCase()}
+                  </option>
+                ))}
+              </Select>
+            )}
+            <Input aria-label="Cost" type="number" min={0} step="0.01" placeholder="Cost (₱)" className="w-28!" value={cost} onChange={(x) => setCost(x.target.value)} />
+            <Button type="submit" variant="primary" busy={resolve.isPending}>
+              Resolve
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setMode(null)}>
+              Back
+            </Button>
+          </form>
+        ) : (
+          <div className="flex justify-end gap-1">
+            {r.can_decide && (
+              <>
+                <Button variant="primary" aria-label={`Approve ${r.ref_no}`} busy={decide.isPending} onClick={() => decide.mutate({ id: r.id, approve: true, note: null })}>
+                  Approve
+                </Button>
+                <Button variant="ghost" aria-label={`Turn down ${r.ref_no}`} onClick={() => setMode("reject")}>
+                  Turn down
+                </Button>
+              </>
+            )}
+            {r.can_resolve && (
+              <Button variant="ghost" aria-label={`Resolve ${r.ref_no}`} onClick={() => setMode("resolve")}>
+                Resolve
+              </Button>
+            )}
+            {r.request === "replacement" && r.status === "open" && !r.can_decide && <span className="text-xs text-stone-500">Waiting for the CEO or COO</span>}
+          </div>
+        )}
+        {error && <ErrorNote error={error} />}
+      </td>
+    </tr>
+  );
+}
+
+function ReportForm({ onDone }: { onDone: (msg: string | null) => void }) {
+  const items = useReportItems().data ?? [];
+  const report = useReportProblem();
+  const [item, setItem] = useState("");
+  const [kind, setKind] = useState<ReportKind>("damaged");
+  const [request, setRequest] = useState<ReportRequest>("repair");
+  const [description, setDescription] = useState("");
+  const picked = items.find((i) => `${i.item}:${i.id}` === item);
+
+  async function onSubmit(x: FormEvent) {
+    x.preventDefault();
+    const r = await report.mutateAsync({
+      kind,
+      request,
+      equipmentId: picked?.item === "equipment" ? picked.id : null,
+      supplyId: picked?.item === "supply" ? picked.id : null,
+      description: description.trim(),
+    });
+    onDone(`${r.ref_no} reported. It goes to whoever looks after equipment there.`);
+  }
+
+  return (
+    <form onSubmit={(x) => void onSubmit(x).catch(() => undefined)} aria-label="Report a problem" className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+      <h2 className="font-semibold">Report a problem with equipment or supplies</h2>
+      <div className="grid grid-cols-4 gap-3">
+        <Field label="Item" className="col-span-2">
+          <Select value={item} onChange={(x) => setItem(x.target.value)}>
+            <option value="">Not listed / not a specific item</option>
+            {(["equipment", "supply"] as const).map((g) => (
+              <optgroup key={g} label={g === "equipment" ? "Equipment" : "Supplies"}>
+                {items
+                  .filter((i) => i.item === g)
+                  .map((i) => (
+                    <option key={i.id} value={`${i.item}:${i.id}`}>
+                      {i.label} · {i.branch_name}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </Select>
+        </Field>
+        <Field label="What's wrong" required>
+          <Select value={kind} onChange={(x) => setKind(x.target.value as ReportKind)}>
+            {Object.entries(reportKindLabel).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Asking for" required>
+          <Select value={request} onChange={(x) => setRequest(x.target.value as ReportRequest)}>
+            {Object.entries(requestLabel).map(([k, label]) => (
+              <option key={k} value={k}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Details" required className="col-span-4">
+          <Input required placeholder="e.g. The lid doesn't close; ice melts by noon" value={description} onChange={(x) => setDescription(x.target.value)} />
+        </Field>
+      </div>
+      {report.error && <ErrorNote error={report.error} />}
+      <div className="flex gap-2">
+        <Button type="submit" variant="primary" busy={report.isPending}>
+          Send report
         </Button>
         <Button type="button" variant="ghost" onClick={() => onDone(null)}>
           Back

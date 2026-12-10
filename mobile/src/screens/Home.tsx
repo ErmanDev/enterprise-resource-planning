@@ -5,9 +5,11 @@ import { useAuth } from "../lib/auth";
 import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
+import AnnouncementsCard from "./AnnouncementsCard";
 import ApprovalsCard from "./ApprovalsCard";
 import DailyReportCard from "./DailyReportCard";
 import DriverCard from "./DriverCard";
+import EquipmentCard from "./EquipmentCard";
 import SellCard from "./SellCard";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
@@ -41,7 +43,7 @@ interface TaskRow {
   assigned_by_name: string | null;
 }
 
-/** Everything a staff member does on the phone: the vendor daily report, clock in/out, and their open tasks. */
+/** Everything a staff member does on the phone: announcements, the vendor daily report, clock in/out, open tasks and equipment problems. */
 export default function Home() {
   const { profile, canApprove, signOut } = useAuth();
   const me = profile?.employee_id;
@@ -120,6 +122,8 @@ export default function Home() {
 
         {error && <ErrorText>{error}</ErrorText>}
 
+        <AnnouncementsCard refreshKey={refreshKey} />
+
         {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
         {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
@@ -186,6 +190,7 @@ export default function Home() {
             ))
           )}
         </Card>
+        <EquipmentCard refreshKey={refreshKey} />
       </ScrollView>
     </SafeAreaView>
   );

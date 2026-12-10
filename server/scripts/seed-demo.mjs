@@ -421,8 +421,8 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low"],
-  coo: [D, "Same areas as the CEO"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low, resolve the ice box once approved; Communication: post to Valencia"],
+  coo: [D, "Same areas as the CEO; Equipment & supplies → Reports: approve or turn down the Valencia ice box replacement"],
   system_admin: [D, "Branches & setup, roles and permissions"],
   production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
@@ -435,7 +435,7 @@ const useFor = {
   egg_collector: [P, "Clock in/out, tasks"],
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
   kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
-  vendor: [P, "Today's report (works offline), clock in/out, tasks"],
+  vendor: [P, "Today's report (works offline), clock in/out, tasks; acknowledge Valencia's thank-you; follow the ice box report"],
   delivery_driver: [P, "My deliveries (DSP-0001 to Kalilangan); record money picked up from the Kalilangan kiosk; clock in/out, tasks"],
 };
 const accounts = [
@@ -799,6 +799,34 @@ await supply(bm, "Egg trays", "pcs", "Valencia", 50, [["received", 200, "From th
 await supply(bm, "Packaging bags", "packs", "Valencia", 5, [["received", 20]]);
 await supply(warehouse, "Cleaning supplies", "sets", null, 2, [["received", 6], ["used", 1]]);
 console.log("✓ Budgets for this month (head-office electricity ₱3,000, spent ₱3,250); 5 pieces of equipment (Valencia scale needs repair); egg trays low at Valencia");
+
+// ---- 27. Announcements and equipment reports ---------------------------------------
+const coo = await signedIn(loginFor("coo"));
+const vendor = await signedIn(loginFor("vendor"));
+const announce = async (client, kind, title, body, branchName = null, deptCode = null) =>
+  must(
+    await client.schema("core").rpc("post_announcement", {
+      p_kind: kind, p_title: title, p_body: body, p_branch_id: branchName ? branch[branchName] : null, p_department_id: deptCode ? dept[deptCode] : null, p_requires_ack: true,
+    }),
+    `announcement ${title}`,
+  );
+const clockIn = await announce(ceo, "instruction", "Clock in on the phone from Monday", "From Monday, everyone clocks in and out on the IBMS phone app. Ask your manager if you can't sign in.");
+await announce(bm, "recognition", "Thank you, Mario", "Mario sold the most balut at the Valencia store this week. Salamat!", "Valencia");
+await announce(hr, "announcement", "Payroll cut-off on the 13th", "Send your timesheets to HR by the 13th so pay isn't late.", null, "FIN");
+for (const client of [vendor, attendant]) must(await client.schema("core").rpc("acknowledge_announcement", { p_id: clockIn.id }), "acknowledge");
+const eq = Object.fromEntries(must(await admin.schema("core").from("equipment").select("id, name"), "equipment").map((e) => [e.name, e.id]));
+const reportProblem = async (client, kind, request, equipmentName, description) =>
+  must(
+    await client.schema("core").rpc("report_equipment_problem", {
+      p_kind: kind, p_request: request, p_equipment_id: equipmentName ? eq[equipmentName] : null, p_supply_id: null, p_description: description,
+    }),
+    `report ${description}`,
+  );
+await reportProblem(vendor, "defective", "replacement", "Ice box, 100 L", "The lid doesn't close; the ice melts by noon");
+const cracked = await reportProblem(vendor, "damaged", "repair", "POS phone", "Cracked screen after a fall");
+must(await bm.schema("core").rpc("resolve_equipment_report", { p_id: cracked.id, p_note: "Screen replaced at the phone shop", p_condition: "good", p_cost: 850 }), "resolve report");
+await reportProblem(attendant, "insufficient", "supplies", null, "Running out of paper bags at the kiosk");
+console.log("✓ Announcements: the CEO's clock-in instruction (3 acknowledged), Valencia's thank-you, HR to finance; equipment reports: ice box replacement waiting for the COO, POS phone repaired, kiosk needs bags");
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(

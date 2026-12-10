@@ -1,4 +1,4 @@
-import { Boxes, Building2, Calculator, CalendarCheck, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
+import { Boxes, Building2, Calculator, CalendarCheck, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { usePendingCount } from "../lib/approvals";
@@ -55,6 +55,7 @@ export default function Layout() {
     { to: "/expenses", label: "Expenses", icon: Receipt, ready: true, visible: can("expense.record") || can("expense.view") || can("expense.approve") },
     { to: "/costs", label: "Costs & profit", icon: Calculator, ready: true, visible: canGlobally("costing.view") },
     { to: "/equipment", label: "Equipment & supplies", icon: Wrench, ready: true, visible: can("asset.view") || can("asset.manage") },
+    { to: "/communication", label: "Communication", icon: Megaphone, ready: true, visible: true },
     {
       to: "/setup",
       label: "Branches & setup",
@@ -77,7 +78,7 @@ export default function Layout() {
           </div>
         </div>
 
-        <nav className="flex-1 space-y-0.5 px-2">
+        <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2">
           {items
             .filter((i) => i.visible)
             .map((item) =>
