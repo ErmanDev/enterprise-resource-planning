@@ -10,6 +10,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.panoybalutan.ibms",
       "adaptiveIcon": {
         "backgroundColor": "#FDF7EE",
         "foregroundImage": "./assets/android-icon-foreground.png"
@@ -18,6 +19,12 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "extra": {
+      "eas": {
+        "projectId": "41fe0471-ab23-4931-8ccf-4a4a50fe3d3a"
+      }
+    },
+    "owner": "narraarran"
   }
 }
