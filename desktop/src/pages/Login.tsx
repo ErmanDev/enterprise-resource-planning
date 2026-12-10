@@ -1,5 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import logo from "../assets/logo.jpg";
 import { Button, Input } from "../components/form";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
@@ -24,9 +25,7 @@ export default function Login() {
     <div className="flex h-full items-center justify-center bg-gradient-to-br from-brand-50 via-stone-100 to-stone-200 p-6">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-brand-600 text-xl font-bold text-white shadow">
-            PB
-          </div>
+          <img src={logo} alt="PB Agroventure" className="mx-auto mb-3 size-28 rounded-2xl shadow" />
           <h1 className="text-xl font-semibold">Panoy Balutan IBMS</h1>
           <p className="text-sm text-stone-600">Sign in with your employee account</p>
         </div>

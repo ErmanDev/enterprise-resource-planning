@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { Button, color, ErrorText, Field } from "../ui";
@@ -26,9 +26,7 @@ export default function SignIn() {
     <SafeAreaView style={s.page}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-          <View style={s.logo}>
-            <Text style={s.logoText}>PB</Text>
-          </View>
+          <Image source={require("../../assets/logo.png")} style={s.logo} accessibilityLabel="PB Agroventure" />
           <Text style={s.title} accessibilityRole="header">
             Panoy Balutan IBMS
           </Text>
@@ -68,8 +66,7 @@ export default function SignIn() {
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.page },
   body: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 6 },
-  logo: { alignSelf: "center", width: 56, height: 56, borderRadius: 16, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
-  logoText: { color: color.white, fontSize: 22, fontWeight: "800" },
+  logo: { alignSelf: "center", width: 112, height: 112, borderRadius: 24 },
   title: { textAlign: "center", fontSize: 22, fontWeight: "700", color: color.text, marginTop: 12 },
   sub: { textAlign: "center", fontSize: 15, color: color.muted },
   form: { gap: 16, marginTop: 20, backgroundColor: color.white, borderRadius: 14, borderWidth: 1, borderColor: color.line, padding: 18 },
