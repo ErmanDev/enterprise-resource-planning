@@ -119,14 +119,16 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages
 One-time setup for a new hosted project (region: Southeast Asia / Singapore). Run from `server/`.
 
 ```powershell
-npx supabase link --project-ref <project-ref>   # asks for the database password
-npx supabase config push                        # API schemas (core, hr), auth: no public sign-up, 8-char passwords
-npx supabase db push --include-seed             # all migrations + seed.sql (business unit, 3 branches, departments)
-npx supabase functions deploy staff-login       # Edge Function HR uses to create logins
+# SUPABASE_DB_PASSWORD must be set (it is in .env.production.local)
+npx supabase link --project-ref <project-ref>
+npx supabase config push --yes                          # API schemas (core, hr), auth: no public sign-up, 8-char passwords
+npx supabase db push --remote --include-seed --yes      # all migrations + seed.sql (business unit, 3 branches, departments)
+npx supabase functions deploy staff-login --remote=<project-ref> --yes
 ```
 
 Then create the first login, the CEO. Put the project URL and the **secret** key (dashboard →
-Project Settings → API keys) in `server/.env.production.local` (git-ignored, never commit):
+Project Settings → API keys, or `npx supabase projects api-keys --reveal`) in
+`server/.env.production.local` (git-ignored, never commit):
 
 ```
 SUPABASE_URL=https://<project-ref>.supabase.co
@@ -143,7 +145,8 @@ the CEO approves, HR clicks **Create login**.
 
 Never run `seed:demo` against the hosted project (it refuses non-local URLs anyway).
 
-Later schema changes: `npx supabase db push` (and `functions deploy` if the function changed).
+Later schema changes: `npx supabase db push --remote --yes` (and `functions deploy` if the function changed).
+Without `--remote`, `db push` targets the local stack.
 
 ### Pointing the apps at it
 
