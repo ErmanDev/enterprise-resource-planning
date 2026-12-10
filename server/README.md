@@ -116,6 +116,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/expenses
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/profit_smoke.sql               # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/budgets_equipment_smoke.sql    # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/equipment_reports_smoke.sql     # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages_smoke.sql              # after seed:demo
 ```
 
 ## Deploying to the cloud project
