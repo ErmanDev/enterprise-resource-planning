@@ -1,6 +1,7 @@
 import { Boxes, Building2, Calculator, CalendarCheck, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
+import logo from "../assets/logo.jpg";
 import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
 
@@ -71,7 +72,7 @@ export default function Layout() {
     <div className="flex h-full print:block print:h-auto">
       <aside className="flex w-60 shrink-0 flex-col border-r border-stone-200 bg-white print:hidden">
         <div className="flex items-center gap-2 px-4 py-4">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-brand-600 text-sm font-bold text-white">PB</div>
+          <img src={logo} alt="" className="size-9 rounded-lg" />
           <div className="leading-tight">
             <div className="text-sm font-semibold">Panoy Balutan</div>
             <div className="text-xs text-stone-500">IBMS</div>
