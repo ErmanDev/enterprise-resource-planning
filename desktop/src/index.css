@@ -3,14 +3,17 @@
 @theme {
   --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
 
-  /* Brand: warm amber (balut shell) on neutral stone */
-  --color-brand-50: #fffaeb;
-  --color-brand-100: #fdf0c7;
-  --color-brand-200: #fbdf8a;
-  --color-brand-500: #e39a12;
-  --color-brand-600: #b45309;
-  --color-brand-700: #a4560d;
-  --color-brand-900: #5c2d0b;
+  /* Brand: navy blue on neutral stone (600 and darker pass AA as text on white) */
+  --color-brand-50: #f0f4fa;
+  --color-brand-100: #dde6f3;
+  --color-brand-200: #bccce6;
+  --color-brand-300: #8fa7d1;
+  --color-brand-400: #5b79b3;
+  --color-brand-500: #2f4f8f;
+  --color-brand-600: #1e3a6e;
+  --color-brand-700: #172e58;
+  --color-brand-800: #11223f;
+  --color-brand-900: #0b1730;
 }
 
 html,
