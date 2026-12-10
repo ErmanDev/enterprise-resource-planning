@@ -4,6 +4,7 @@ import ClockCard from "../components/attendance/ClockCard";
 import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
 import AttendanceToday from "../components/dashboard/AttendanceToday";
 import ExpiringDocuments from "../components/dashboard/ExpiringDocuments";
+import NeedsAttention from "../components/dashboard/NeedsAttention";
 import OpenDecisions from "../components/dashboard/OpenDecisions";
 import { MyTasksCard, OverdueTeamTasksCard } from "../components/dashboard/TaskCards";
 import Headcount from "../components/dashboard/Headcount";
@@ -58,6 +59,7 @@ export default function Dashboard() {
       {show.stats && <StatCards />}
 
       <div className="grid gap-5 xl:grid-cols-3">
+        <NeedsAttention />
         {show.approvals && <PendingApprovals />}
         {show.clock && <ClockCard />}
         {show.myTasks && <MyTasksCard />}
