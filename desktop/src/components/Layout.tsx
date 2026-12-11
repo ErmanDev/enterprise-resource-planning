@@ -4,6 +4,8 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import logo from "../assets/logo.jpg";
 import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
+import { syncStatus } from "../lib/outbox";
+import SyncStatus from "./SyncStatus";
 
 interface NavItem {
   to: string;
@@ -120,6 +122,7 @@ export default function Layout() {
         </nav>
 
         <div className="border-t border-stone-100 p-3">
+          <SyncStatus />
           <div className="flex items-center gap-1">
             <NavLink
               to="/account"
@@ -147,7 +150,11 @@ export default function Layout() {
               <KeyRound className="size-4" />
             </NavLink>
             <button
-              onClick={() => void signOut()}
+              onClick={() => {
+                const { pending } = syncStatus();
+                if (pending && !window.confirm(`${pending === 1 ? "1 change hasn't" : `${pending} changes haven't`} reached the server yet. It's kept on this computer and sends the next time you sign in here. Sign out anyway?`)) return;
+                void signOut();
+              }}
               title="Sign out"
               aria-label="Sign out"
               className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"

@@ -20,16 +20,16 @@ export default function App() {
 
 // shortcut: one screen behind a sign-in gate, no router; add Expo Router (see AGENTS.md) with the second screen.
 function Gate() {
-  const { loading, session, profile, mustChangePassword } = useAuth();
-  if (loading || (session && !mustChangePassword && profile === undefined)) {
+  const { loading, user, profile, mustChangePassword } = useAuth();
+  if (loading || profile === undefined) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: color.page }}>
         <ActivityIndicator color={color.brand} />
       </View>
     );
   }
-  if (!session) return <SignIn />;
+  if (!user) return <SignIn />;
   if (mustChangePassword) return <ChangePassword />;
   // Keyed by user: a different person signing in on this phone starts with empty screens.
-  return <Home key={session.user.id} />;
+  return <Home key={user.id} />;
 }

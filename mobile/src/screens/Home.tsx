@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
+import { cached } from "../lib/cached";
+import { onSynced, save, waiting, type Op } from "../lib/outbox";
 import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText } from "../ui";
@@ -14,6 +16,7 @@ import EquipmentCard from "./EquipmentCard";
 import { Menu, MenuButton, sectionLabel, useMenuCounts, type Section } from "./Menu";
 import MessagesCard from "./MessagesCard";
 import SellCard from "./SellCard";
+import SyncBanner from "./SyncBanner";
 
 type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 const attendanceLabel: Record<AttendanceStatus, string> = {
@@ -33,6 +36,8 @@ interface AttendanceRow {
   time_out: string | null;
   source: "self" | "manager";
   recorded_by_name: string | null;
+  /** Clocked in or out without internet: the time is the phone's. */
+  offline: boolean;
 }
 
 interface TaskRow {
@@ -44,6 +49,8 @@ interface TaskRow {
   due_on: string | null;
   overdue: boolean;
   assigned_by_name: string | null;
+  /** Started or finished offline, not sent yet. */
+  waiting?: boolean;
 }
 
 /** Everything a staff member does on the phone: announcements, the vendor daily report, clock in/out, open tasks, messages, concerns and equipment problems. */
@@ -52,6 +59,7 @@ export default function Home() {
   const me = profile?.employee_id;
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [clockOps, setClockOps] = useState<{ in?: Op; out?: Op }>({}); // clocked in/out offline, not sent yet
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,21 +70,37 @@ export default function Home() {
 
   const load = useCallback(async () => {
     if (!me) return;
-    const [a, t] = await Promise.all([
+    const [a, t, ins, outs, updates] = await Promise.all([
       // Two rows: an open night shift can belong to yesterday's date.
-      hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
-      hr()
-        .from("v_tasks")
-        .select("id,ref_no,title,status,priority,due_on,overdue,assigned_by_name")
-        .eq("assigned_to", me)
-        .in("status", ["todo", "in_progress"])
-        .order("due_on", { ascending: true, nullsFirst: false })
-        .limit(50),
+      cached("attendance", () =>
+        hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name,offline").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
+      ),
+      cached("tasks", () =>
+        hr()
+          .from("v_tasks")
+          .select("id,ref_no,title,status,priority,due_on,overdue,assigned_by_name")
+          .eq("assigned_to", me)
+          .in("status", ["todo", "in_progress"])
+          .order("due_on", { ascending: true, nullsFirst: false })
+          .limit(50),
+      ),
+      waiting("hr.clock_in"),
+      waiting("hr.clock_out"),
+      waiting("hr.update_task"),
     ]);
     const err = a.error ?? t.error;
     setError(err ? err.message : null);
-    if (!a.error) setAttendance(a.data as AttendanceRow[]);
-    if (!t.error) setTasks(t.data as TaskRow[]);
+    if (a.data) setAttendance(a.data as AttendanceRow[]);
+    setClockOps({ in: ins.at(-1), out: outs.at(-1) });
+    if (t.data) {
+      // Show task changes made offline as if they were already sent.
+      const last = new Map(updates.map((u) => [u.args.p_task_id as string, u.args.p_status as string]));
+      setTasks(
+        (t.data as TaskRow[])
+          .filter((r) => last.get(r.id) !== "done")
+          .map((r) => (last.has(r.id) ? { ...r, status: "in_progress" as const, waiting: true } : r)),
+      );
+    }
     setLoading(false);
   }, [me]);
 
@@ -84,6 +108,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load() only sets state after its await
     void load();
   }, [load]);
+
+  // Back online, or saved changes were sent: reload everything, no pull needed.
+  useEffect(
+    () =>
+      onSynced(() => {
+        setRefreshKey((k) => k + 1);
+        void load();
+      }),
+    [load],
+  );
 
   // Android back goes to Home from another section instead of leaving the app.
   useEffect(() => {
@@ -118,6 +152,9 @@ export default function Home() {
   const sections: Section[] = canApprove ? ["home", "approvals", "messages", "concerns", "equipment"] : ["home", "messages", "concerns", "equipment"];
   const open = attendance.find((r) => r.time_in && !r.time_out);
   const today = attendance.find((r) => r.work_date === todayManila());
+  const clockIn = () => save("hr.clock_in", { p_note: null, p_at: new Date().toISOString() }, "Clock in");
+  const clockOut = () => save("hr.clock_out", { p_note: null, p_at: new Date().toISOString() }, "Clock out");
+  const phoneTime = (op: Op) => clockTime(op.args.p_at as string);
 
   return (
     <SafeAreaView style={s.page} edges={["top", "left", "right"]}>
@@ -135,6 +172,8 @@ export default function Home() {
           </View>
         </View>
 
+        <SyncBanner />
+
         {error && <ErrorText>{error}</ErrorText>}
 
         {section === "home" && (
@@ -150,23 +189,40 @@ export default function Home() {
             <Card title="My shift">
               {loading ? (
                 <Text style={s.muted}>Loading…</Text>
+              ) : clockOps.out ? (
+                <>
+                  <Text style={s.body16}>
+                    Clocked out at <Text style={s.strong}>{phoneTime(clockOps.out)}</Text>
+                  </Text>
+                  <Text style={s.waiting}>Saved on this phone (phone time) · waiting to send</Text>
+                </>
               ) : open ? (
                 <>
                   <Text style={s.body16}>
                     Clocked in at <Text style={s.strong}>{clockTime(open.time_in)}</Text> · {attendanceLabel[open.status]}
                   </Text>
-                  <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", () => hr().rpc("clock_out", { p_note: null }))} />
+                  {open.offline && <Text style={s.small}>{"Recorded offline, with the phone's time"}</Text>}
+                  <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", clockOut)} />
+                </>
+              ) : clockOps.in ? (
+                <>
+                  <Text style={s.body16}>
+                    Clocked in at <Text style={s.strong}>{phoneTime(clockOps.in)}</Text>
+                  </Text>
+                  <Text style={s.waiting}>Saved on this phone (phone time) · waiting to send</Text>
+                  <Button label="Clock out" variant="primary" busy={busy === "out"} disabled={busy !== null} onPress={() => void act("out", clockOut)} />
                 </>
               ) : today ? (
                 <Text style={s.body16}>
                   Today: <Text style={s.strong}>{attendanceLabel[today.status]}</Text>
                   {today.time_in ? ` · ${clockTime(today.time_in)} – ${clockTime(today.time_out)}` : ""}
                   {today.source === "manager" ? `\nRecorded by ${today.recorded_by_name ?? "a manager"}` : ""}
+                  {today.offline ? "\nRecorded offline, with the phone's time" : ""}
                 </Text>
               ) : (
                 <>
-                  <Text style={s.muted}>{"You haven't clocked in today. The time comes from the server, in Manila time."}</Text>
-                  <Button label="Clock in" variant="primary" busy={busy === "in"} disabled={busy !== null} onPress={() => void act("in", () => hr().rpc("clock_in", { p_note: null }))} />
+                  <Text style={s.muted}>{"You haven't clocked in today. The time comes from the server, in Manila time. Without internet the phone's time is used, and marked."}</Text>
+                  <Button label="Clock in" variant="primary" busy={busy === "in"} disabled={busy !== null} onPress={() => void act("in", clockIn)} />
                 </>
               )}
             </Card>
@@ -180,6 +236,7 @@ export default function Home() {
                 tasks.map((t) => (
                   <View key={t.id} style={s.task}>
                     <Text style={s.taskTitle}>{t.title}</Text>
+                    {t.waiting && <Text style={s.waiting}>Saved on this phone · waiting to send</Text>}
                     <Text style={[s.small, t.overdue && s.overdue]}>
                       {[
                         t.status === "in_progress" ? "In progress" : "To do",
@@ -194,11 +251,11 @@ export default function Home() {
                     <View style={s.actions}>
                       {t.status === "todo" && (
                         <View style={{ flex: 1 }}>
-                          <Button label="Start" busy={busy === `start:${t.id}`} disabled={busy !== null} onPress={() => void act(`start:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "in_progress" }))} />
+                          <Button label="Start" busy={busy === `start:${t.id}`} disabled={busy !== null} onPress={() => void act(`start:${t.id}`, () => save("hr.update_task", { p_task_id: t.id, p_note: null, p_status: "in_progress" }, `Start: ${t.title}`))} />
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
-                        <Button label="Done" variant="success" busy={busy === `done:${t.id}`} disabled={busy !== null} onPress={() => void act(`done:${t.id}`, () => hr().rpc("update_task", { p_task_id: t.id, p_note: null, p_status: "done" }))} />
+                        <Button label="Done" variant="success" busy={busy === `done:${t.id}`} disabled={busy !== null} onPress={() => void act(`done:${t.id}`, () => save("hr.update_task", { p_task_id: t.id, p_note: null, p_status: "done" }, `Done: ${t.title}`))} />
                       </View>
                     </View>
                   </View>
@@ -248,5 +305,6 @@ const s = StyleSheet.create({
   taskTitle: { fontSize: 16, fontWeight: "600", color: color.text },
   small: { fontSize: 13, color: color.muted },
   overdue: { color: color.danger, fontWeight: "600" },
+  waiting: { fontSize: 13, color: color.warn, fontWeight: "600" },
   actions: { flexDirection: "row", gap: 8, marginTop: 4 },
 });

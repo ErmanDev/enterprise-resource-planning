@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { cached } from "../lib/cached";
+import { save, waiting, type Op } from "../lib/outbox";
 import { core } from "../lib/supabase";
 import { shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
@@ -42,22 +44,27 @@ export default function EquipmentCard({ refreshKey }: { refreshKey: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [queued, setQueued] = useState<Op[]>([]); // reported offline, not sent yet
 
   const load = useCallback(async () => {
-    const [i, r] = await Promise.all([
-      core().rpc("my_report_items"),
+    const [i, r, q] = await Promise.all([
+      cached("report-items", () => core().rpc("my_report_items")),
       // My three latest reports; the rest are on the desktop app.
-      core()
-        .from("v_equipment_reports")
-        .select("id,ref_no,kind,request,status,description,equipment_name,supply_name,reported_at,decided_by_name,decision_note,resolution_note")
-        .eq("is_mine", true)
-        .order("reported_at", { ascending: false })
-        .limit(3),
+      cached("equipment-reports", () =>
+        core()
+          .from("v_equipment_reports")
+          .select("id,ref_no,kind,request,status,description,equipment_name,supply_name,reported_at,decided_by_name,decision_note,resolution_note")
+          .eq("is_mine", true)
+          .order("reported_at", { ascending: false })
+          .limit(3),
+      ),
+      waiting("core.report_equipment_problem"),
     ]);
     const err = i.error ?? r.error;
     setError(err ? err.message : null);
-    if (!i.error) setItems(i.data as Item[]);
-    if (!r.error) setMine(r.data as Report[]);
+    if (i.data) setItems(i.data as Item[]);
+    if (r.data) setMine(r.data as Report[]);
+    setQueued(q);
   }, []);
 
   useEffect(() => {
@@ -67,16 +74,20 @@ export default function EquipmentCard({ refreshKey }: { refreshKey: number }) {
 
   async function send() {
     setBusy(true);
-    const { data, error } = await core().rpc("report_equipment_problem", {
-      p_kind: kind,
-      p_request: request,
-      p_equipment_id: picked?.item === "equipment" ? picked.id : null,
-      p_supply_id: picked?.item === "supply" ? picked.id : null,
-      p_description: details,
-    });
+    const { data, error, queued } = await save<{ ref_no: string }>(
+      "core.report_equipment_problem",
+      {
+        p_kind: kind,
+        p_request: request,
+        p_equipment_id: picked?.item === "equipment" ? picked.id : null,
+        p_supply_id: picked?.item === "supply" ? picked.id : null,
+        p_description: details,
+      },
+      `Equipment problem: ${picked?.label ?? "Other"}`,
+    );
     setError(error ? error.message : null);
     if (!error) {
-      setSent(`${(data as { ref_no: string }).ref_no} sent to your manager.`);
+      setSent(queued || !data ? "Saved on this phone. It goes to your manager when you're back online." : `${data.ref_no} sent to your manager.`);
       setOpen(false);
       setPicked(null);
       setDetails("");
@@ -131,6 +142,12 @@ export default function EquipmentCard({ refreshKey }: { refreshKey: number }) {
           }}
         />
       )}
+      {queued.map((o) => (
+        <View key={o.id} style={s.item}>
+          <Text style={s.title}>{o.label.replace("Equipment problem: ", "")}</Text>
+          <Text style={s.waiting}>Saved on this phone · waiting to send</Text>
+        </View>
+      ))}
       {mine.map((r) => (
         <View key={r.id} style={s.item}>
           <Text style={s.title}>
@@ -161,4 +178,5 @@ const s = StyleSheet.create({
   bad: { color: color.danger, fontWeight: "600" },
   good: { color: color.success, fontWeight: "600" },
   done: { fontSize: 14, color: color.success },
+  waiting: { fontSize: 13, color: color.warn, fontWeight: "600" },
 });

@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TodayRow } from "./attendance";
 import { core, hr } from "./supabase";
+import { save } from "./outbox";
 
 export interface BranchStockLine {
   product_name: string;
@@ -56,9 +57,13 @@ export const useSubmitBranchReport = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { locationId: string; day: string; cashCounted: number; concerns: string | null }) => {
-      const res = await core().rpc("submit_branch_report", { p_location_id: v.locationId, p_day: v.day, p_cash_counted: v.cashCounted, p_concerns: v.concerns });
+      const res = await save<{ ref_no: string }>(
+        "core.submit_branch_report",
+        { p_location_id: v.locationId, p_day: v.day, p_cash_counted: v.cashCounted, p_concerns: v.concerns },
+        `Branch report ${v.day}`,
+      );
       if (res.error) throw new Error(res.error.message);
-      return res.data as { ref_no: string };
+      return res.data; // null while it waits offline
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["branch"] }),
   });

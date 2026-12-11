@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { save } from "./outbox";
 
 export type DispatchStatus = "assigned" | "dispatched" | "received" | "cancelled";
 
@@ -104,7 +105,7 @@ export const useCancelDelivery = () =>
 
 export const useReceiveDelivery = () =>
   useLogisticsMutation(async (v: { id: string; lines: { product_id: string; received: number }[]; note: string | null }) =>
-    check<{ ref_no: string }>(await core().rpc("receive_delivery", { p_dispatch_id: v.id, p_lines: v.lines, p_note: v.note })),
+    check<{ ref_no: string } | null>(await save("core.receive_delivery", { p_dispatch_id: v.id, p_lines: v.lines, p_note: v.note }, "Delivery received")),
   );
 
 // A handful of vehicles, so no paging.

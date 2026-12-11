@@ -42,6 +42,7 @@ tests/
   production_output_smoke.sql     harvest, recovery rate, cooking losses (rolled back)
   branch_reports_smoke.sql        branch daily reports: stock, counter sales, cash counted (rolled back)
   branch_logistics_smoke.sql      branch performance; delivery assignments and dispatch (rolled back)
+  offline_sync_smoke.sql          changes saved offline: applied once, allowed functions only, offline clock in/out (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 

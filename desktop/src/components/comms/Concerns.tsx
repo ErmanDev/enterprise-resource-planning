@@ -196,7 +196,8 @@ function Detail({ id }: { id: string }) {
   );
 }
 
-function RaiseForm({ onDone }: { onDone: (id: string) => void }) {
+/** onDone gets the new concern, or null when it was kept offline (it appears once sent). */
+function RaiseForm({ onDone }: { onDone: (id: string | null) => void }) {
   const submit = useSubmitConcern();
   const [kind, setKind] = useState<ConcernKind>("concern");
   const [subject, setSubject] = useState("");
@@ -205,7 +206,7 @@ function RaiseForm({ onDone }: { onDone: (id: string) => void }) {
 
   async function onSubmit(x: FormEvent) {
     x.preventDefault();
-    onDone((await submit.mutateAsync({ kind, subject: subject.trim(), body: body.trim(), confidential })).id);
+    onDone((await submit.mutateAsync({ kind, subject: subject.trim(), body: body.trim(), confidential }))?.id ?? null);
   }
 
   return (

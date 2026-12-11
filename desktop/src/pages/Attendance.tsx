@@ -113,6 +113,7 @@ function TodayBoard() {
                 </div>
                 <span className="num text-sm text-stone-600">
                   {r.time_in ? `${clockTime(r.time_in)} – ${r.time_out ? clockTime(r.time_out) : "now"}` : ""}
+                  {r.offline && <span title="Recorded on a device without internet, using its own clock" className="ml-1 text-amber-700">(offline)</span>}
                 </span>
                 <Badge tone={attendanceTone[r.status]}>{attendanceLabel[r.status]}</Badge>
                 {canFor("attendance.manage", r.branch_id) && r.employee_id !== profile?.employee_id && editing !== r.employee_id && (
@@ -174,6 +175,7 @@ function Mine() {
                     <td className="py-2 text-xs text-stone-500">
                       {r.note}
                       {r.source === "manager" && ` (recorded by ${r.recorded_by_name ?? "a manager"})`}
+                      {r.offline && <span className="text-amber-700"> (recorded offline, device time)</span>}
                     </td>
                   </tr>
                 ))}

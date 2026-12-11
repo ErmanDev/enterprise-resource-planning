@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { peso } from "../lib/report";
+import { cached } from "../lib/cached";
+import { save, waiting, type Op } from "../lib/outbox";
 import { core } from "../lib/supabase";
 import { shortDate } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
@@ -42,11 +44,13 @@ const statusLabel = { assigned: "To load", dispatched: "On the road", received: 
 export default function DriverCard({ refreshKey }: { refreshKey: number }) {
   const [day, setDay] = useState<Day | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState<Op[]>([]); // pickups saved offline, not sent yet
 
   const load = useCallback(async () => {
-    const { data, error } = await core().rpc("driver_day");
+    const { data, error } = await cached("driver-day", () => core().rpc("driver_day"));
     setError(error ? error.message : null);
-    if (!error) setDay(data as Day);
+    if (data) setDay(data as Day);
+    setQueued(await waiting("core.record_driver_collection"));
   }, []);
 
   useEffect(() => {
@@ -83,6 +87,12 @@ export default function DriverCard({ refreshKey }: { refreshKey: number }) {
 
       <Card title="Money picked up">
         <CollectForm reports={day.open_reports ?? []} onDone={load} />
+        {queued.map((o) => (
+          <View key={o.id} style={s.row}>
+            <Text style={s.name}>{peso(Number(o.args.p_cash) + Number(o.args.p_gcash))} picked up</Text>
+            <Text style={s.waiting}>Saved on this phone · waiting to send</Text>
+          </View>
+        ))}
         {pickups.map((p) => (
           <View key={p.ref_no} style={s.row}>
             <Text style={s.name}>
@@ -109,7 +119,7 @@ function CollectForm({ reports, onDone }: { reports: OpenReport[]; onDone: () =>
 
   if (reports.length === 0) return <Text style={s.muted}>No vendor or kiosk owes money right now.</Text>;
 
-  async function save() {
+  async function submit() {
     if (!report) return;
     const c = Number(cash || 0);
     const g = Number(gcash || 0);
@@ -117,7 +127,11 @@ function CollectForm({ reports, onDone }: { reports: OpenReport[]; onDone: () =>
     if (c + g > Number(report.open) + 0.005) return setError(`Only ${peso(Number(report.open))} is still owed.`);
     setBusy(true);
     setError(null);
-    const { error } = await core().rpc("record_driver_collection", { p_report_id: report.report_id, p_cash: c, p_gcash: g, p_note: note.trim() || null });
+    const { error } = await save(
+      "core.record_driver_collection",
+      { p_report_id: report.report_id, p_cash: c, p_gcash: g, p_note: note.trim() || null },
+      `Pickup from ${report.location_name}`,
+    );
     setBusy(false);
     if (error) return setError(error.message);
     setPick(null);
@@ -160,7 +174,7 @@ function CollectForm({ reports, onDone }: { reports: OpenReport[]; onDone: () =>
           </View>
           <Field label="Note (optional)" value={note} onChangeText={setNote} />
           {error && <ErrorText>{error}</ErrorText>}
-          <Button label="Save pickup" variant="primary" busy={busy} onPress={() => void save()} />
+          <Button label="Save pickup" variant="primary" busy={busy} onPress={() => void submit()} />
         </>
       )}
     </View>
@@ -173,6 +187,7 @@ const s = StyleSheet.create({
   detail: { fontSize: 15, color: color.text },
   muted: { fontSize: 14, color: color.muted },
   small: { fontSize: 13, color: color.muted },
+  waiting: { fontSize: 13, color: color.warn, fontWeight: "600" },
   gap: { gap: 8 },
   actions: { flexDirection: "row", gap: 8 },
   flex: { flex: 1 },

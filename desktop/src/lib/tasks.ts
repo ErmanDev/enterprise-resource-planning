@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hr } from "./supabase";
+import { save } from "./outbox";
 
 export type TaskPriority = "low" | "normal" | "high" | "urgent";
 export type TaskStatus = "todo" | "in_progress" | "done" | "cancelled";
@@ -143,7 +144,7 @@ export const useUpdateTask = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (a: { taskId: string; note?: string | null; status?: TaskStatus | null }) =>
-      unwrap(await hr().rpc("update_task", { p_task_id: a.taskId, p_note: a.note?.trim() || null, p_status: a.status ?? null })),
+      unwrap(await save("hr.update_task", { p_task_id: a.taskId, p_note: a.note?.trim() || null, p_status: a.status ?? null }, a.status ? `Task ${a.status.replace(/_/g, " ")}` : "Task note")),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
   });
 };

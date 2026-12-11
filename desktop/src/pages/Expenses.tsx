@@ -330,7 +330,7 @@ function ExpenseForm({ onDone }: { onDone: (msg: string | null) => void }) {
       noReceiptReason: blankToNull(reason),
       file,
     });
-    onDone(`${e.ref_no} recorded for ${formatPeso(Number(amount))}. It waits for approval.`);
+    onDone(e ? `${e.ref_no} recorded for ${formatPeso(Number(amount))}. It waits for approval.` : `${formatPeso(Number(amount))} saved on this computer. It sends when you're back online, then waits for approval.`);
   }
 
   return (

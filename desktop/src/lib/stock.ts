@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { save } from "./outbox";
 
 export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation" | "harvest" | "cooking" | "dispatch";
 
@@ -115,15 +116,19 @@ export const useRecordStock = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { kind: MovementKind; locationId: string; occurredOn: string; lines: { product_id: string; qty: number }[]; note: string | null; toLocationId: string | null }) =>
-      unwrap<{ ref_no: string }>(
-        await core().rpc("record_stock", {
-          p_kind: v.kind,
-          p_location_id: v.locationId,
-          p_occurred_on: v.occurredOn,
-          p_lines: v.lines,
-          p_note: v.note,
-          p_to_location_id: v.toLocationId,
-        }),
+      unwrap<{ ref_no: string } | null>(
+        await save(
+          "core.record_stock",
+          {
+            p_kind: v.kind,
+            p_location_id: v.locationId,
+            p_occurred_on: v.occurredOn,
+            p_lines: v.lines,
+            p_note: v.note,
+            p_to_location_id: v.toLocationId,
+          },
+          `Stock ${v.kind.replace(/_/g, " ")} ${v.occurredOn}`,
+        ),
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }),
   });
@@ -164,7 +169,7 @@ export const useRecordCount = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { locationId: string; lines: { product_id: string; counted: number }[]; note: string | null }) =>
-      unwrap<CountRow>(await core().rpc("record_count", { p_location_id: v.locationId, p_lines: v.lines, p_note: v.note })),
+      unwrap<CountRow | null>(await save("core.record_count", { p_location_id: v.locationId, p_lines: v.lines, p_note: v.note }, "Stock count")),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["stock"] }),
   });
 };

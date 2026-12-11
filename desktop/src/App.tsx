@@ -36,11 +36,11 @@ import Tasks from "./pages/Tasks";
 import SetupNeeded from "./pages/SetupNeeded";
 
 export default function App() {
-  const { loading, session, profile, mustChangePassword } = useAuth();
+  const { loading, user, profile, mustChangePassword } = useAuth();
 
   if (!isConfigured) return <SetupNeeded />;
   if (loading) return <FullScreenSpinner />;
-  if (!session) return <Login />;
+  if (!user) return <Login />;
   if (!profile || profile.status !== "active") return <AccountStatus />;
   if (mustChangePassword) return <ChangePassword forced />;
 

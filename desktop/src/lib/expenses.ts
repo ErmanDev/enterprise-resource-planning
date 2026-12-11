@@ -1,6 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { core, supabase } from "./supabase";
+import { save } from "./outbox";
+import { isOnline } from "./net";
+import { formatPeso } from "./format";
 
 export type ExpenseStatus = "pending" | "approved" | "rejected" | "cancelled";
 export const expenseLabel: Record<ExpenseStatus, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
@@ -113,19 +116,25 @@ export const useSubmitExpense = () =>
       noReceiptReason: string | null;
       file: File | null;
     }) => {
-      const e = check<{ id: string; ref_no: string }>(
-        await core().rpc("submit_expense", {
-          p_spent_on: v.day,
-          p_category_id: v.categoryId,
-          p_branch_id: v.branchId,
-          p_amount: v.amount,
-          p_description: v.description,
-          p_payee: v.payee,
-          p_paid_with: v.paidWith,
-          p_no_receipt_reason: v.file ? null : v.noReceiptReason,
-        }),
+      // The receipt photo is uploaded right after, so it needs the connection now.
+      if (v.file && !isOnline()) throw new Error("Attaching a receipt photo needs internet. Try again when you're back online.");
+      const e = check<{ id: string; ref_no: string } | null>(
+        await save(
+          "core.submit_expense",
+          {
+            p_spent_on: v.day,
+            p_category_id: v.categoryId,
+            p_branch_id: v.branchId,
+            p_amount: v.amount,
+            p_description: v.description,
+            p_payee: v.payee,
+            p_paid_with: v.paidWith,
+            p_no_receipt_reason: v.file ? null : v.noReceiptReason,
+          },
+          `Expense ${formatPeso(v.amount)}`,
+        ),
       );
-      if (v.file) await uploadReceipt(e.id, v.file);
+      if (v.file && e) await uploadReceipt(e.id, v.file);
       return e;
     },
   );

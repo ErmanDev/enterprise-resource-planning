@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { shouldRetry } from "./report";
 import type { OutgoingSale } from "./sale";
+import { refreshStatus } from "./outbox";
 import { core } from "./supabase";
 
 // Kept per person, so a shared phone never mixes attendants.
@@ -13,6 +14,7 @@ export async function waitingSales(me: string): Promise<OutgoingSale[]> {
 
 export async function queueSale(me: string, sale: OutgoingSale) {
   await AsyncStorage.setItem(key(me), JSON.stringify([...(await waitingSales(me)), sale]));
+  refreshStatus();
 }
 
 /**
@@ -43,5 +45,6 @@ export async function flushSales(me: string): Promise<{ left: OutgoingSale[]; re
   }
   const left = (await waitingSales(me)).filter((s) => !done.has(s.client_id));
   await AsyncStorage.setItem(key(me), JSON.stringify(left));
+  refreshStatus();
   return { left, refused, offline };
 }
