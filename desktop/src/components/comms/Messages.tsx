@@ -164,7 +164,8 @@ function Thread({ c }: { c: ConversationRow }) {
   );
 }
 
-function NewConversation({ onStarted }: { onStarted: (id: string) => void }) {
+/** onStarted gets the conversation, or null when it was kept offline (it appears once sent). */
+function NewConversation({ onStarted }: { onStarted: (id: string | null) => void }) {
   const { profile, can } = useAuth();
   const canGroup = can("comms.announce");
   const people = (useColleagues().data ?? []).filter((p) => p.id !== profile?.employee_id);

@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { save } from "./outbox";
+import { formatPeso } from "./format";
 
 /** A product that can be sold at the location now. */
 export interface PosProduct {
@@ -67,16 +69,20 @@ export const useRecordSale = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { clientId: string; locationId: string; lines: { product_id: string; qty: number }[]; cash: number; gcash: number }) => {
-      const res = await core().rpc("record_sale", {
-        p_client_id: v.clientId,
-        p_location_id: v.locationId,
-        p_lines: v.lines,
-        p_cash: v.cash,
-        p_gcash: v.gcash,
-        p_sold_at: null,
-      });
+      const res = await save<{ id: string; ref_no: string; total: number }>(
+        "core.record_sale",
+        {
+          p_client_id: v.clientId,
+          p_location_id: v.locationId,
+          p_lines: v.lines,
+          p_cash: v.cash,
+          p_gcash: v.gcash,
+          p_sold_at: new Date().toISOString(), // when it was rung up, even if it reaches the server later
+        },
+        `Sale ${formatPeso(v.cash + v.gcash)}`,
+      );
       if (res.error) throw new Error(res.error.message);
-      return res.data as { id: string; ref_no: string; total: number };
+      return res.data; // null while it waits offline
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["sales"] });
@@ -133,16 +139,20 @@ export const useRecordReturn = () => {
       gcash: number;
       reason: string;
     }) => {
-      const res = await core().rpc("record_return", {
-        p_client_id: v.clientId,
-        p_sale_id: v.saleId,
-        p_lines: v.lines,
-        p_refund_cash: v.cash,
-        p_refund_gcash: v.gcash,
-        p_reason: v.reason,
-      });
+      const res = await save<{ ref_no: string; total: number }>(
+        "core.record_return",
+        {
+          p_client_id: v.clientId,
+          p_sale_id: v.saleId,
+          p_lines: v.lines,
+          p_refund_cash: v.cash,
+          p_refund_gcash: v.gcash,
+          p_reason: v.reason,
+        },
+        `Return ${formatPeso(v.cash + v.gcash)}`,
+      );
       if (res.error) throw new Error(res.error.message);
-      return res.data as { ref_no: string; total: number };
+      return res.data; // null while it waits offline
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["sales"] });

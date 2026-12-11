@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { isNetworkError } from "../lib/net";
 import { core, hr } from "../lib/supabase";
 import { shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
@@ -61,7 +62,7 @@ export default function ApprovalsCard({ me, refreshKey }: { me: string; refreshK
       core().from("branches").select("id, name"),
     ]);
     const err = q.error ?? roles.error ?? branches.error;
-    setError(err ? err.message : null);
+    setError(err ? (isNetworkError(err) ? "Approvals need an internet connection." : err.message) : null);
     if (!q.error) setRows(q.data as PendingRequest[]);
     const toMap = (d: { id: string; name: string }[] | null) => new Map((d ?? []).map((x) => [x.id, x.name]));
     setNames({ roles: toMap(roles.data), branches: toMap(branches.data) });
@@ -112,7 +113,7 @@ function RequestRow({
     const { error } = await hr().rpc("decide_request", { p_request_id: r.id, p_approve: approve, p_note: approve ? null : reason.trim() });
     await onDone();
     if (error) {
-      setError(error.message);
+      setError(isNetworkError(error) ? "No connection. Approve or reject once you're back online." : error.message);
       setBusy(null);
     }
   }

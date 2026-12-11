@@ -252,7 +252,8 @@ function CloseDay({ stores, onDone }: { stores: { id: string; name: string }[]; 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const r = await submit.mutateAsync({ locationId, day, cashCounted: Number(cash), concerns: blankToNull(concerns) });
-    onDone(`${r.ref_no}: ${stores.find((s) => s.id === locationId)?.name} closed for ${formatDate(day)}.`);
+    const store = stores.find((s) => s.id === locationId)?.name;
+    onDone(r ? `${r.ref_no}: ${store} closed for ${formatDate(day)}.` : `${store} closed for ${formatDate(day)}, saved on this computer. It sends when you're back online.`);
   }
 
   return (

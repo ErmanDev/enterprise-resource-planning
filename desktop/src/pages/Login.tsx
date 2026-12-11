@@ -1,12 +1,14 @@
 import { KeyRound } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import logo from "../assets/logo.jpg";
 import { Button, Input } from "../components/form";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { isOnline, onOnlineChange } from "../lib/net";
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, notice } = useAuth();
+  const online = useSyncExternalStore(onOnlineChange, isOnline);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,12 @@ export default function Login() {
             />
           </label>
 
+          {notice && !error && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{notice}</p>}
+          {!online && (
+            <p className="rounded-lg bg-stone-100 p-3 text-sm text-stone-700">
+              No internet. You can still sign in if you've signed in on this computer with internet in the last 7 days.
+            </p>
+          )}
           {error && <ErrorNote error={error} />}
 
           <Button type="submit" variant="primary" busy={busy} className="w-full">

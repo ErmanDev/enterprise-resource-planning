@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { emptyDraft, newId, peso, shouldRetry, soldOf, totals, toOutgoing, type DayRow, type Draft, type LineInput, type Outgoing } from "../lib/report";
+import { refreshStatus } from "../lib/outbox";
 import { flushSales } from "../lib/saleOutbox";
 import { core } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
@@ -36,7 +37,8 @@ const read = async <T,>(k: string): Promise<T | null> => {
   const v = await AsyncStorage.getItem(k);
   return v ? (JSON.parse(v) as T) : null;
 };
-const write = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(v));
+// Recounts the sync status too: the waiting reports are part of it.
+const write = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(v)).then(refreshStatus);
 
 /**
  * The vendor's end-of-day report. Works offline: the day's stock is kept from

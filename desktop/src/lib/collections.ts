@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { save } from "./outbox";
+import { formatPeso, todayIso } from "./format";
 
 export type CollectionStatus = "unpaid" | "short" | "settled" | "over";
 
@@ -94,7 +96,12 @@ export const useRecordCollection = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { reportId: string; cash: number; gcash: number; note: string | null }) => {
-      const res = await core().rpc("record_collection", { p_report_id: v.reportId, p_cash: v.cash, p_gcash: v.gcash, p_received_on: null, p_note: v.note });
+      const res = await save(
+        "core.record_collection",
+        // received today, even if it only reaches the server later
+        { p_report_id: v.reportId, p_cash: v.cash, p_gcash: v.gcash, p_received_on: todayIso(), p_note: v.note },
+        `Money received ${formatPeso(v.cash + v.gcash)}`,
+      );
       if (res.error) throw new Error(res.error.message);
       return res.data;
     },
@@ -211,7 +218,7 @@ export const useTurnOver = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { id: string; cash: number; gcash: number; note: string | null }) => {
-      const res = await core().rpc("turn_over_collection", { p_id: v.id, p_cash: v.cash, p_gcash: v.gcash, p_note: v.note });
+      const res = await save("core.turn_over_collection", { p_id: v.id, p_cash: v.cash, p_gcash: v.gcash, p_note: v.note }, `Money turned over ${formatPeso(v.cash + v.gcash)}`);
       if (res.error) throw new Error(res.error.message);
       return res.data;
     },

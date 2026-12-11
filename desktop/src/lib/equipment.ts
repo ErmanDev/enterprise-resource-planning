@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core, hr } from "./supabase";
+import { save } from "./outbox";
 
 export type AssetClass = "durable" | "repairable";
 export const assetClassLabel: Record<AssetClass, string> = { durable: "Durable asset", repairable: "Repairable equipment" };
@@ -189,8 +190,12 @@ export const useReportItems = () =>
 
 export const useReportProblem = () =>
   useEquipmentMutation(async (v: { kind: ReportKind; request: ReportRequest; equipmentId: string | null; supplyId: string | null; description: string }) =>
-    check<{ ref_no: string }>(
-      await core().rpc("report_equipment_problem", { p_kind: v.kind, p_request: v.request, p_equipment_id: v.equipmentId, p_supply_id: v.supplyId, p_description: v.description }),
+    check<{ ref_no: string } | null>(
+      await save(
+        "core.report_equipment_problem",
+        { p_kind: v.kind, p_request: v.request, p_equipment_id: v.equipmentId, p_supply_id: v.supplyId, p_description: v.description },
+        "Equipment report",
+      ),
     ),
   );
 

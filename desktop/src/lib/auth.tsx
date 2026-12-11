@@ -1,13 +1,24 @@
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { switchCache } from "./cache";
 import { toLoginEmail } from "./logins";
+import { checkNow, isNetworkError, isOnline, onOnlineChange, setLoginPending } from "./net";
+import { forgetLogin, refreshLogin, rememberLogin, unlockOffline, withinOfflineWindow, type OfflineIdentity } from "./offlineAuth";
+import { flush, setOutboxUser } from "./outbox";
 import { hr, isConfigured, supabase } from "./supabase";
 import type { MyPermission, MyProfile } from "./types";
 
 interface AuthState {
   loading: boolean;
+  /** The signed-in person, online or offline. */
+  user: { id: string; email: string } | null;
+  /** Live server login; null while signed in offline. */
   session: Session | null;
+  /** Signed in without a live login (no internet): changes wait on this computer. */
+  offline: boolean;
+  /** A message for the sign-in screen (e.g. the password was changed elsewhere). */
+  notice: string | null;
   profile: MyProfile | null;
   permissions: MyPermission[];
   /** Holds the permission anywhere (company-wide or for at least one branch). */
@@ -18,7 +29,7 @@ interface AuthState {
   canFor: (code: string, branchId: string | null) => boolean;
   /** Branches where the permission applies: "all", or a list of branch ids. */
   branchesFor: (code: string) => "all" | string[];
-  /** Sign in with an EMP number (e.g. EMP-0004) or an email address. */
+  /** Sign in with an EMP number (e.g. EMP-0004) or an email address. Works offline after one online sign-in. */
   signIn: (loginId: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   reload: () => Promise<void>;
@@ -28,25 +39,80 @@ interface AuthState {
   changePassword: (newPassword: string) => Promise<string | null>;
 }
 
+/** The signed-in person as last seen by the server, kept so the app opens without internet. */
+interface Who {
+  userId: string;
+  email: string;
+  profile: MyProfile | null;
+  permissions: MyPermission[];
+  lastOnlineAt: string;
+}
+
+const WHO = "ibms:who";
+const readWho = (): Who | null => {
+  try {
+    return JSON.parse(localStorage.getItem(WHO) ?? "null") as Who | null;
+  } catch {
+    return null;
+  }
+};
+const writeWho = (w: Who) => localStorage.setItem(WHO, JSON.stringify(w));
+const clearWho = () => localStorage.removeItem(WHO);
+const toIdentity = (w: Who): OfflineIdentity => ({ userId: w.userId, email: w.email, profile: w.profile, permissions: w.permissions });
+const mustChange = (s: Session) => s.user.user_metadata?.must_change_password === true;
+
+// Memory only, never written anywhere:
+// the password of an offline sign-in, to sign in for real once the connection is back;
+let offlinePassword: { email: string; password: string } | null = null;
+// the password of an online sign-in, until the person's details have loaded and can be kept for offline sign-in.
+let toRemember: { email: string; password: string } | null = null;
+
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<MyProfile | null>(null);
-  const [permissions, setPermissions] = useState<MyPermission[]>([]);
+  const [who, setWho] = useState<Who | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const lastUserId = useRef<string | null>(null);
+  const live = useRef(false);
+  const whoRef = useRef<Who | null>(null);
 
-  const loadIdentity = useCallback(async (s: Session | null) => {
-    if (!s) {
-      setProfile(null);
-      setPermissions([]);
-      return;
-    }
+  /** Switches the app to this person (screen cache, outbox) or to nobody. */
+  const apply = useCallback(
+    async (w: Who | null, isLive: boolean) => {
+      live.current = isLive && w !== null;
+      whoRef.current = w;
+      await switchCache(queryClient, w?.userId ?? null);
+      setWho(w);
+      setLoginPending(w !== null && !live.current);
+      setOutboxUser(w?.userId ?? null, live.current);
+    },
+    [queryClient],
+  );
+
+  /** Name and permissions from the server; the last known ones if it can't be reached. */
+  const loadIdentity = useCallback(async (s: Session): Promise<Who> => {
+    const email = (s.user.email ?? "").toLowerCase();
     const [p, perms] = await Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions")]);
-    setProfile(((p.data as MyProfile[] | null) ?? [])[0] ?? null);
-    setPermissions((perms.data as MyPermission[] | null) ?? []);
+    const err = p.error ?? perms.error;
+    if (err) {
+      const cached = readWho();
+      if (isNetworkError(err) && cached?.userId === s.user.id) return cached;
+      return { userId: s.user.id, email, profile: null, permissions: [], lastOnlineAt: new Date().toISOString() };
+    }
+    const w: Who = {
+      userId: s.user.id,
+      email,
+      profile: ((p.data as MyProfile[] | null) ?? [])[0] ?? null,
+      permissions: (perms.data as MyPermission[] | null) ?? [],
+      lastOnlineAt: new Date().toISOString(),
+    };
+    writeWho(w);
+    if (toRemember?.email === email && !mustChange(s)) await rememberLogin(email, toRemember.password, toIdentity(w));
+    else await refreshLogin(toIdentity(w));
+    toRemember = null;
+    return w;
   }, []);
 
   useEffect(() => {
@@ -55,41 +121,72 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let active = true;
-    supabase.auth.getSession().then(async ({ data }) => {
+    supabase.auth.getSession().then(async ({ data, error }) => {
       if (!active) return;
-      lastUserId.current = data.session?.user.id ?? null;
-      setSession(data.session);
-      await loadIdentity(data.session);
+      if (data.session) {
+        setSession(data.session);
+        await apply(await loadIdentity(data.session), true);
+      } else if (error && isNetworkError(error)) {
+        // Signed in last time and never signed out, but the server can't be reached: carry on offline.
+        const cached = readWho();
+        if (cached && withinOfflineWindow(cached.lastOnlineAt)) await apply(cached, false);
+      }
       if (active) setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      // A different person (or nobody) is now signed in: drop everything the
-      // previous person loaded, so a shared office PC never shows one user's
-      // data to the next, even for a moment.
-      const userId = s?.user.id ?? null;
-      if (userId !== lastUserId.current) {
-        queryClient.clear();
-        lastUserId.current = userId;
+      if (event === "INITIAL_SESSION") return; // handled by getSession above
+      if (s) {
+        setSession(s);
+        // First live login, a new person, or back from offline: (re)load who they are.
+        if (event === "SIGNED_IN" || event === "USER_UPDATED" || !live.current || whoRef.current?.userId !== s.user.id) {
+          setTimeout(() => {
+            void loadIdentity(s).then((w) => apply(w, true));
+          }, 0);
+        } else {
+          void flush(); // fresh token: send anything still waiting
+        }
+      } else if (event === "SIGNED_OUT") {
+        setSession(null);
+        offlinePassword = null;
+        clearWho();
+        void apply(null, false);
       }
-      setSession(s);
-      // Token refreshes keep the same identity; only reload on sign-in/out.
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-        void loadIdentity(s);
+    });
+    // Back online while signed in offline: sign in for real, then everything waiting is sent.
+    const offOnline = onOnlineChange((on) => {
+      if (!on || live.current || !whoRef.current) return;
+      if (offlinePassword) {
+        const { email, password } = offlinePassword;
+        void supabase.auth.signInWithPassword({ email, password }).then(({ error }) => {
+          if (!error || isNetworkError(error)) return;
+          forgetLogin(email);
+          offlinePassword = null;
+          clearWho();
+          setNotice("Your password was changed since you last signed in with internet. Sign in with the new one. Anything you saved offline is kept and sends after you sign in.");
+          void apply(null, false);
+        });
+      } else {
+        void supabase.auth.refreshSession(); // success → TOKEN_REFRESHED; a revoked login → SIGNED_OUT
       }
     });
     return () => {
       active = false;
       sub.subscription.unsubscribe();
+      offOnline();
     };
-  }, [loadIdentity, queryClient]);
+  }, [apply, loadIdentity]);
 
   const value = useMemo<AuthState>(() => {
+    const permissions = who?.permissions ?? [];
     const codes = new Set(permissions.map((p) => p.permission_code));
     const globalCodes = new Set(permissions.filter((p) => p.branch_id === null).map((p) => p.permission_code));
     return {
       loading,
+      user: who ? { id: who.userId, email: who.email } : null,
       session,
-      profile,
+      offline: Boolean(who) && !session,
+      notice,
+      profile: who?.profile ?? null,
       permissions,
       can: (code) => codes.has(code),
       canGlobally: (code) => globalCodes.has(code),
@@ -101,24 +198,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           ? "all"
           : permissions.filter((p) => p.permission_code === code && p.branch_id).map((p) => p.branch_id as string),
       signIn: async (loginId, password) => {
-        const { error } = await supabase.auth.signInWithPassword({ email: toLoginEmail(loginId), password });
-        return error ? error.message : null;
+        const email = toLoginEmail(loginId);
+        setNotice(null);
+        if (!isOnline()) await checkNow();
+        if (isOnline()) {
+          toRemember = { email, password };
+          const { error } = await supabase.auth.signInWithPassword({ email, password });
+          if (!error) return null;
+          toRemember = null;
+          if (!isNetworkError(error)) return error.message;
+        }
+        // No connection: check the password against what this computer kept from the last online sign-in.
+        const r = await unlockOffline(email, password);
+        if ("error" in r) return r.error;
+        offlinePassword = { email, password };
+        await apply({ ...(r.identity as Omit<Who, "lastOnlineAt">), lastOnlineAt: new Date().toISOString() }, false);
+        return null;
       },
-      mustChangePassword: session?.user.user_metadata?.must_change_password === true,
+      mustChangePassword: session ? mustChange(session) : false,
       changePassword: async (newPassword) => {
         const { error } = await supabase.auth.updateUser({
           password: newPassword,
           data: { must_change_password: false },
         });
+        if (!error && who) await rememberLogin(who.email, newPassword, toIdentity(who));
         return error ? error.message : null;
       },
       signOut: async () => {
+        offlinePassword = null;
+        toRemember = null;
+        clearWho();
         // "local" = only this app; the default "global" would also sign the person out on their phone.
+        // Offline it still clears the login here. The offline sign-in details stay for next time.
         await supabase.auth.signOut({ scope: "local" });
+        setSession(null);
+        await apply(null, false);
       },
-      reload: () => loadIdentity(session),
+      reload: async () => {
+        if (session) await apply(await loadIdentity(session), true);
+      },
     };
-  }, [loading, session, profile, permissions, loadIdentity]);
+  }, [loading, session, who, notice, apply, loadIdentity]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

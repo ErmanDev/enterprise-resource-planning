@@ -740,7 +740,7 @@ function ReportForm({ onDone }: { onDone: (msg: string | null) => void }) {
       supplyId: picked?.item === "supply" ? picked.id : null,
       description: description.trim(),
     });
-    onDone(`${r.ref_no} reported. It goes to whoever looks after equipment there.`);
+    onDone(r ? `${r.ref_no} reported. It goes to whoever looks after equipment there.` : "Report saved on this computer. It sends when you're back online.");
   }
 
   return (

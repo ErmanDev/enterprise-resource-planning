@@ -132,7 +132,7 @@ function Register({ location }: { location: LocationRow }) {
       gcash: gcashPart,
     });
     setReceipt({
-      ref_no: sale.ref_no,
+      ref_no: sale?.ref_no ?? "Saved offline",
       lines: lines.map((l) => ({ name: l.p.product_name, qty: l.qty, price: Number(l.p.price) })),
       total,
       cash: cashPart,
@@ -386,7 +386,7 @@ function ReturnForm({ sale, onDone }: { sale: SaleRow; onDone: () => void }) {
       (["resell", "damaged"] as const).filter((c) => num(i.product_id, c) > 0).map((c) => ({ product_id: i.product_id, qty: num(i.product_id, c), condition: c })),
     );
     const r = await record.mutateAsync({ clientId, saleId: sale.id, lines, cash, gcash: g, reason: reason.trim() });
-    setDone({ ref_no: r.ref_no, total, cash });
+    setDone({ ref_no: r?.ref_no ?? "Saved offline", total, cash });
   }
 
   if (done) {

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hr } from "./supabase";
+import { save } from "./outbox";
 
 export type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 export type BoardStatus = AttendanceStatus | "not_in";
@@ -35,6 +36,8 @@ export interface TodayRow {
   time_out: string | null;
   source: "self" | "manager" | null;
   note: string | null;
+  /** Time in or out came from a device that was offline (its own clock). */
+  offline: boolean;
 }
 
 export interface AttendanceRow {
@@ -51,6 +54,8 @@ export interface AttendanceRow {
   source: "self" | "manager";
   note: string | null;
   recorded_by_name: string | null;
+  /** Time in or out came from a device that was offline (its own clock). */
+  offline: boolean;
 }
 
 export interface SummaryRow {
@@ -129,10 +134,15 @@ function useAttendanceMutation<A>(fn: (a: A) => Promise<unknown>) {
 }
 
 export const useClockIn = () =>
-  useAttendanceMutation(async (note: string | null) => unwrap(await hr().rpc("clock_in", { p_note: note })));
+  useAttendanceMutation(async (note: string | null) =>
+    // p_at: the moment of the click; the server only uses it if this waited offline (then flagged).
+    unwrap(await save("hr.clock_in", { p_note: note, p_at: new Date().toISOString() }, "Clock in")),
+  );
 
 export const useClockOut = () =>
-  useAttendanceMutation(async (note: string | null) => unwrap(await hr().rpc("clock_out", { p_note: note })));
+  useAttendanceMutation(async (note: string | null) =>
+    unwrap(await save("hr.clock_out", { p_note: note, p_at: new Date().toISOString() }, "Clock out")),
+  );
 
 export const useRecordAttendance = () =>
   useAttendanceMutation(
@@ -145,13 +155,17 @@ export const useRecordAttendance = () =>
       note: string;
     }) =>
       unwrap(
-        await hr().rpc("record_attendance", {
-          p_employee_id: a.employeeId,
-          p_work_date: a.date,
-          p_status: a.status,
-          p_time_in: a.timeIn,
-          p_time_out: a.timeOut,
-          p_note: a.note,
-        }),
+        await save(
+          "hr.record_attendance",
+          {
+            p_employee_id: a.employeeId,
+            p_work_date: a.date,
+            p_status: a.status,
+            p_time_in: a.timeIn,
+            p_time_out: a.timeOut,
+            p_note: a.note,
+          },
+          `Attendance ${a.date}`,
+        ),
       ),
   );

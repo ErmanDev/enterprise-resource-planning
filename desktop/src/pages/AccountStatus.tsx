@@ -26,7 +26,7 @@ const messages = {
 } as const;
 
 export default function AccountStatus() {
-  const { profile, signOut, reload, session } = useAuth();
+  const { profile, signOut, reload, user } = useAuth();
   const key = profile ? (profile.status === "active" ? "none" : profile.status) : "none";
   const msg = messages[key];
   const Icon = key === "pending" ? Clock : UserX;
@@ -38,7 +38,7 @@ export default function AccountStatus() {
         <h1 className="text-lg font-semibold">{msg.title}</h1>
         <p className="mt-1 text-sm text-stone-600">{msg.body}</p>
         <p className="mt-3 text-xs text-stone-500">
-          Signed in as {session?.user.email}
+          Signed in as {user?.email}
           {profile && ` · ${profile.ref_no}`}
         </p>
         <div className="mt-5 flex justify-center gap-2">

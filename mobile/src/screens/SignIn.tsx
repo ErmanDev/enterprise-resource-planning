@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
+import { isOnline, onOnlineChange } from "../lib/net";
 import { Button, color, ErrorText, Field } from "../ui";
 
 export default function SignIn() {
-  const { signIn } = useAuth();
+  const { signIn, notice } = useAuth();
+  const online = useSyncExternalStore(onOnlineChange, isOnline);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,13 @@ export default function SignIn() {
             Panoy Balutan IBMS
           </Text>
           <Text style={s.sub}>Sign in with your employee account</Text>
+
+          {notice && <Text style={s.notice}>{notice}</Text>}
+          {!online && (
+            <Text style={s.notice}>
+              {"No internet. You can still sign in if you signed in on this phone with internet in the last 7 days. What you do is saved here and sent when you're back online."}
+            </Text>
+          )}
 
           <View style={s.form}>
             <Field
@@ -70,5 +79,6 @@ const s = StyleSheet.create({
   title: { textAlign: "center", fontSize: 22, fontWeight: "700", color: color.text, marginTop: 12 },
   sub: { textAlign: "center", fontSize: 15, color: color.muted },
   form: { gap: 16, marginTop: 20, backgroundColor: color.white, borderRadius: 14, borderWidth: 1, borderColor: color.line, padding: 18 },
+  notice: { fontSize: 14, lineHeight: 20, color: color.warn, backgroundColor: color.warnSoft, borderWidth: 1, borderColor: color.warn, borderRadius: 12, padding: 12, marginTop: 16 },
   help: { textAlign: "center", fontSize: 13, color: color.muted, marginTop: 16 },
 });

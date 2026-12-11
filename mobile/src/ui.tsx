@@ -8,6 +8,8 @@ export const color = {
   brandSoft: "#f0f4fa",
   success: "#047857",
   danger: "#b91c1c",
+  warn: "#92400e",
+  warnSoft: "#fffbeb",
   dangerSolid: "#dc2626",
   text: "#1c1917",
   muted: "#57534e",

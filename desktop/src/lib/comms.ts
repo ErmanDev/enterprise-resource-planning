@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core, hr } from "./supabase";
+import { save } from "./outbox";
 
 export type AnnouncementKind = "announcement" | "instruction" | "recognition";
 export const announcementKindLabel: Record<AnnouncementKind, string> = { announcement: "Announcement", instruction: "Instruction", recognition: "Recognition" };
@@ -97,7 +98,7 @@ export const usePostAnnouncement = () =>
     ),
   );
 
-export const useAcknowledge = () => useCommsMutation(async (id: string) => check(await core().rpc("acknowledge_announcement", { p_id: id })));
+export const useAcknowledge = () => useCommsMutation(async (id: string) => check(await save("core.acknowledge_announcement", { p_id: id }, "Acknowledge announcement")));
 
 // ---- Concerns ---------------------------------------------------------------
 export type ConcernKind = "concern" | "question" | "suggestion" | "feedback";
@@ -170,10 +171,12 @@ export const useConcern = (id: string | null) =>
 
 export const useSubmitConcern = () =>
   useCommsMutation(async (v: { kind: ConcernKind; subject: string; body: string; confidential: boolean }) =>
-    check<{ id: string; ref_no: string }>(await core().rpc("submit_concern", { p_kind: v.kind, p_subject: v.subject, p_body: v.body, p_confidential: v.confidential })),
+    check<{ id: string; ref_no: string } | null>(
+      await save("core.submit_concern", { p_kind: v.kind, p_subject: v.subject, p_body: v.body, p_confidential: v.confidential }, `Concern: ${v.subject}`),
+    ),
   );
 
-export const useReplyToConcern = () => useCommsMutation(async (v: { id: string; body: string }) => check(await core().rpc("reply_to_concern", { p_id: v.id, p_body: v.body })));
+export const useReplyToConcern = () => useCommsMutation(async (v: { id: string; body: string }) => check(await save("core.reply_to_concern", { p_id: v.id, p_body: v.body }, "Reply to a concern")));
 
 export const useResolveConcern = () => useCommsMutation(async (v: { id: string; note: string }) => check(await core().rpc("resolve_concern", { p_id: v.id, p_note: v.note })));
 
@@ -248,11 +251,11 @@ export const useColleagues = () =>
     queryFn: async () => check<{ id: string; full_name: string; position_title: string | null }[]>(await hr().from("v_staff_names").select("id, full_name, position_title").order("full_name").limit(500)),
   });
 
-export const useSendMessage = () => useCommsMutation(async (v: { conversationId: string; body: string }) => check(await core().rpc("send_message", { p_conversation_id: v.conversationId, p_body: v.body })));
+export const useSendMessage = () => useCommsMutation(async (v: { conversationId: string; body: string }) => check(await save("core.send_message", { p_conversation_id: v.conversationId, p_body: v.body }, "Message")));
 
 export const useStartConversation = () =>
   useCommsMutation(async (v: { memberIds: string[]; body: string; title: string | null }) =>
-    check<string>(await core().rpc("start_conversation", { p_member_ids: v.memberIds, p_body: v.body, p_title: v.title })),
+    check<string | null>(await save("core.start_conversation", { p_member_ids: v.memberIds, p_body: v.body, p_title: v.title }, v.title ? `New group: ${v.title}` : "New message")),
   );
 
-export const useMarkRead = () => useCommsMutation(async (conversationId: string) => check(await core().rpc("mark_conversation_read", { p_conversation_id: conversationId })));
+export const useMarkRead = () => useCommsMutation(async (conversationId: string) => check(await save("core.mark_conversation_read", { p_conversation_id: conversationId }, "Mark messages read")));
