@@ -1,7 +1,10 @@
 import { Wallet } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { BranchRemittances } from "../components/collections/BranchRemittances";
+import { Deductions } from "../components/collections/Deductions";
 import { FromDrivers } from "../components/collections/FromDrivers";
 import { Statement } from "../components/collections/Statement";
+import { ExportButton } from "../components/ExportButton";
 import { blankToNull, Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
@@ -11,6 +14,8 @@ import {
   COLLECTIONS_PAGE,
   settlementLabel,
   statusLabel,
+  statusTone,
+  allCollections,
   useCollections,
   useCollectionTotals,
   useRecordCollection,
@@ -19,18 +24,19 @@ import {
   type CollectionView,
   type SettlementKind,
 } from "../lib/collections";
+import type { Column } from "../lib/export";
 import { formatDate, formatPeso, todayIso } from "../lib/format";
-
-const statusTone = { unpaid: "red", short: "amber", settled: "green", over: "blue" } as const;
 
 const tabs = [
   { key: "day", label: "By day" },
   { key: "outstanding", label: "Not settled" },
+  { key: "deductions", label: "Deductions" },
+  { key: "branches", label: "Branches" },
   { key: "drivers", label: "From drivers" },
   { key: "statements", label: "Statements" },
 ];
 
-/** Expected collections (each daily report's accounted sales) against the money actually received. */
+/** Final expected remittance (accounted sales less approved deductions) against the money actually received. */
 export default function Collections() {
   const [tab, setTab] = useTab(tabs);
   const [day, setDay] = useState(todayIso());
@@ -42,7 +48,7 @@ export default function Collections() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Wallet className="size-6 text-stone-500" /> Collections
           </h1>
-          <p className="text-sm text-stone-500">What each vendor and kiosk should hand over, and what has actually been received.</p>
+          <p className="text-sm text-stone-500">What each vendor, kiosk and branch should hand over, and what has actually been received.</p>
         </div>
         {tab === "day" && <Input aria-label="Day" type="date" max={todayIso()} className="w-auto!" value={day} onChange={(e) => setDay(e.target.value)} />}
       </header>
@@ -54,6 +60,8 @@ export default function Collections() {
       {/* Keyed so the list goes back to page 1 when the day or tab changes. */}
       {tab === "day" && <CollectionList key={`day-${day}`} view={{ mode: "day", day }} empty="No reports for this day." />}
       {tab === "outstanding" && <CollectionList key="outstanding" view={{ mode: "outstanding" }} empty="Every report is settled." />}
+      {tab === "deductions" && <Deductions />}
+      {tab === "branches" && <BranchRemittances />}
       {tab === "drivers" && <FromDrivers />}
       {tab === "statements" && <Statement />}
     </div>
@@ -65,9 +73,11 @@ function DayTotals({ day }: { day: string }) {
   if (!totals.data) return null;
   const t = totals.data;
   return (
-    <div className="grid grid-cols-3 gap-3">
+    <div className="grid grid-cols-5 gap-3">
       {[
-        { label: "Expected", value: t.expected, tone: "text-stone-900" },
+        { label: "Total sales", value: t.sales, tone: "text-stone-900" },
+        { label: "Approved deductions", value: t.deductions, tone: "text-stone-900" },
+        { label: "Final expected remittance", value: t.expected, tone: "text-stone-900" },
         { label: "Collected", value: t.collected, tone: "text-stone-900" },
         { label: t.outstanding < 0 ? "Over" : "Outstanding", value: Math.abs(t.outstanding), tone: t.outstanding > 0.005 ? "text-red-700" : "text-emerald-700" },
       ].map((x) => (
@@ -80,19 +90,44 @@ function DayTotals({ day }: { day: string }) {
   );
 }
 
+const columns: Column<CollectionRow>[] = [
+  ["Date", (r) => r.report_date],
+  ["Report", (r) => r.report_ref],
+  ["Vendor or kiosk", (r) => (r.location_kind === "vendor" ? r.reported_by : r.location_name)],
+  ["Branch", (r) => r.branch_name],
+  ["Balut sales", (r) => Number(r.sales_split?.balut ?? 0)],
+  ["Penoy sales", (r) => Number(r.sales_split?.penoy ?? 0)],
+  ["Other sales", (r) => Number(r.sales_split?.other ?? 0)],
+  ["Total sales", (r) => Number(r.sales)],
+  ["Salary deductions", (r) => Number(r.salary_deductions)],
+  ["Other deductions", (r) => Number(r.other_deductions)],
+  ["Total deductions", (r) => Number(r.salary_deductions) + Number(r.other_deductions)],
+  ["Deductions still waiting", (r) => Number(r.pending_deductions)],
+  ["Final expected remittance", (r) => Number(r.expected)],
+  ["Actual remittance", (r) => Number(r.collected)],
+  ["Balance", (r) => Number(r.balance)],
+  ["Status", (r) => statusLabel[r.status]],
+];
+
 function CollectionList({ view, empty }: { view: CollectionView; empty: string }) {
   const [page, setPage] = useState(0);
   const list = useCollections(view, page);
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <p className="flex-1 text-xs text-stone-500">Final expected = balut and penoy sales, less approved salary and other deductions.</p>
+        <ExportButton name={view.mode === "day" ? `Remittances ${view.day}` : "Remittances not settled"} rows={() => allCollections(view)} columns={columns} />
+      </header>
       <QueryState query={list} isEmpty={(d) => d.rows.length === 0} empty={empty}>
         {({ rows, total }) => (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
+            <table className="w-full min-w-[1040px] text-sm">
               <thead className="text-left text-xs text-stone-500">
                 <tr className="border-b border-stone-200">
                   <th className="px-4 py-2">From</th>
-                  <th className="px-3 py-2 text-right">Expected</th>
+                  <th className="px-3 py-2 text-right">Sales</th>
+                  <th className="px-3 py-2 text-right">Deductions</th>
+                  <th className="px-3 py-2 text-right">Final expected</th>
                   <th className="px-3 py-2">Received</th>
                   <th className="px-3 py-2 text-right">Balance</th>
                   <th className="px-4 py-2" />
@@ -123,6 +158,8 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
   const [kind, setKind] = useState<SettlementKind>("deduction");
   const [amount, setAmount] = useState("");
   const balance = Number(r.balance);
+  const deducted = Number(r.salary_deductions) + Number(r.other_deductions);
+  const split = (Object.entries(r.sales_split ?? {}) as [string, number][]).map(([k, v]) => [k, Number(v)] as const).filter(([, v]) => v !== 0);
   const kinds: SettlementKind[] = balance > 0 ? ["deduction", "write_off"] : ["refund", "kept"];
 
   function start() {
@@ -160,10 +197,25 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
         <span className="block text-xs text-stone-500">
           {r.branch_name} · {formatDate(r.report_date)} · {r.report_ref}
         </span>
+        {r.review_pending && <Badge tone="amber">Damage to check</Badge>}
+      </td>
+      <td className="num px-3 py-2 text-right">
+        {formatPeso(Number(r.sales))}
+        {split.map(([label, v]) => (
+          <span key={label} className="block whitespace-nowrap text-xs text-stone-500">
+            {label} {formatPeso(v)}
+          </span>
+        ))}
+      </td>
+      <td className="num px-3 py-2 text-right">
+        {deducted ? formatPeso(deducted) : <span className="text-stone-500">None</span>}
+        {Number(r.salary_deductions) > 0 && <span className="block text-xs text-stone-500">salaries {formatPeso(Number(r.salary_deductions))}</span>}
+        {Number(r.other_deductions) > 0 && <span className="block text-xs text-stone-500">others {formatPeso(Number(r.other_deductions))}</span>}
+        {Number(r.pending_deductions) > 0 && <span className="block text-xs text-amber-700">{formatPeso(Number(r.pending_deductions))} waiting</span>}
       </td>
       <td className="num px-3 py-2 text-right font-medium">
         {formatPeso(Number(r.expected))}
-        <span className="block text-xs font-normal text-stone-500">they said {formatPeso(Number(r.declared))}</span>
+        <span className="block whitespace-nowrap text-xs font-normal text-stone-500">they said {formatPeso(Number(r.declared))}</span>
       </td>
       <td className="px-3 py-2">
         {open === "settle" ? (
@@ -232,7 +284,7 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
         <Badge tone={statusTone[r.status]}>{statusLabel[r.status]}</Badge>
         {Math.abs(balance) >= 0.005 && <span className={`num block font-medium ${balance > 0 ? "text-red-700" : "text-stone-700"}`}>{formatPeso(Math.abs(balance))}</span>}
       </td>
-      <td className="px-4 py-2 text-right">
+      <td className="whitespace-nowrap px-4 py-2 text-right">
         {!open && canFor("remittance.record", r.branch_id) && (
           <Button variant="ghost" className="text-xs" aria-label={`Record money from ${r.reported_by}`} onClick={start}>
             Record money

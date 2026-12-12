@@ -4,6 +4,7 @@ import { blankToNull, Button, Field, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
+import { FreshEggs } from "../components/wholesale/FreshEggs";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
 import { useProducts } from "../lib/products";
@@ -35,6 +36,7 @@ import {
 const tabs = [
   { key: "orders", label: "Orders" },
   { key: "customers", label: "Customers" },
+  { key: "eggs", label: "Fresh eggs" },
 ];
 
 const termsLabel = (days: number) => (days === 0 ? "Pay on delivery" : `${days} days`);
@@ -66,7 +68,9 @@ export default function Wholesale() {
         )}
       </header>
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
-      {tab === "orders" ? <Orders /> : <Customers />}
+      {tab === "orders" && <Orders />}
+      {tab === "customers" && <Customers />}
+      {tab === "eggs" && <FreshEggs />}
     </div>
   );
 }
@@ -143,10 +147,10 @@ function Orders() {
                     key={o.id}
                     order={o}
                     canManage={canManage}
-                    delivering={deliver.isPending && deliver.variables === o.id}
-                    onDeliver={() =>
+                    delivering={deliver.isPending && deliver.variables?.id === o.id}
+                    onDeliver={(recipient) =>
                       void deliver
-                        .mutateAsync(o.id)
+                        .mutateAsync({ id: o.id, recipient })
                         .then((d) => setSaved(`${d.ref_no} delivered. ${d.due_on ? `Payment due ${formatDate(d.due_on)}.` : ""}`))
                         .catch(() => undefined)
                     }
@@ -173,12 +177,14 @@ function OrderLine({
   order: WholesaleOrderRow;
   canManage: boolean;
   delivering: boolean;
-  onDeliver: () => void;
+  onDeliver: (recipient: string | null) => void;
   onCancel: () => void;
 }) {
   const { canGlobally } = useAuth();
   const pay = useRecordPayment();
   const [paying, setPaying] = useState(false);
+  const [handing, setHanding] = useState(false);
+  const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<PayMethod>("cash");
   const [reference, setReference] = useState("");
@@ -273,9 +279,26 @@ function OrderLine({
         )}
       </td>
       <td className="space-x-1 whitespace-nowrap px-4 py-2 text-right">
-        {o.status === "ordered" && canManage && (
+        {o.status === "ordered" && canManage && handing && (
+          <form
+            className="flex items-center justify-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onDeliver(blankToNull(recipient));
+            }}
+          >
+            <Input aria-label="Received by" required placeholder="Received by (name)" className="w-44!" value={recipient} onChange={(e) => setRecipient(e.target.value)} />
+            <Button type="submit" variant="primary" busy={delivering}>
+              Confirm
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setHanding(false)}>
+              Back
+            </Button>
+          </form>
+        )}
+        {o.status === "ordered" && canManage && !handing && (
           <>
-            <Button variant="primary" aria-label={`Deliver ${o.ref_no}`} busy={delivering} onClick={onDeliver}>
+            <Button variant="primary" aria-label={`Deliver ${o.ref_no}`} onClick={() => setHanding(true)}>
               Delivered
             </Button>
             <Button variant="ghost" aria-label={`Cancel ${o.ref_no}`} onClick={onCancel}>

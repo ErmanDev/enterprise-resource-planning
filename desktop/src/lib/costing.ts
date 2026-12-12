@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
 
-export type RateCode = "incubation_per_egg" | "overhead_per_egg" | "delivery_per_unit" | "cooking_per_piece";
+export type RateCode = "incubation_per_egg" | "overhead_per_egg" | "delivery_per_unit" | "cooking_per_piece" | "raw_addition" | "cooked_addition";
 export const rateLabel: Record<RateCode, { name: string; per: string; hint: string }> = {
   incubation_per_egg: { name: "Incubation", per: "per egg loaded", hint: "Power, water and labour to run the incubators" },
   overhead_per_egg: { name: "Overhead", per: "per egg loaded", hint: "Rent, admin and other shared costs" },
   delivery_per_unit: { name: "Delivery", per: "per unit delivered", hint: "Fuel and driver time for wholesale deliveries" },
+  raw_addition: { name: "Price addition, raw balut", per: "per piece", hint: "Added to the egg cost for the suggested price" },
+  cooked_addition: { name: "Price addition, cooked balut", per: "per piece", hint: "Added to the egg cost for the suggested price" },
   cooking_per_piece: { name: "Cooking", per: "per cooked piece", hint: "Firewood, vinegar and labour at the cooking area" },
 };
 
@@ -141,4 +143,33 @@ export const useProductProfit = (from: string, to: string) =>
   useQuery({
     queryKey: ["costing", "product-profit", from, to],
     queryFn: async () => check<ProductProfitRow[]>(await core().rpc("product_profit", { p_from: from, p_to: to })),
+  });
+
+export interface PricingProduct {
+  product_id: string;
+  name: string;
+  category: "raw_balut" | "cooked_balut";
+  retail: number | null;
+  wholesale: number | null;
+  /** Sold this month. */
+  units: number;
+  revenue: number;
+}
+
+/** The month's real figures behind the pricing estimate. Null where nothing is known yet. */
+export interface PricingInputs {
+  egg_cost: number | null;
+  raw_addition: number;
+  cooked_addition: number;
+  eggs_per_good: number | null;
+  raw_per_cooked: number | null;
+  produced: number;
+  expenses: number;
+  products: PricingProduct[];
+}
+
+export const usePricingInputs = (month: string) =>
+  useQuery({
+    queryKey: ["costing", "pricing", month],
+    queryFn: async () => check<PricingInputs | null>(await core().rpc("pricing_inputs", { p_month: `${month}-01` })),
   });

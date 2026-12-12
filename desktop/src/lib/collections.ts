@@ -1,11 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 import { formatPeso, todayIso } from "./format";
 
 export type CollectionStatus = "unpaid" | "short" | "settled" | "over";
 
-export const statusLabel: Record<CollectionStatus, string> = { unpaid: "Unpaid", short: "Short", settled: "Settled", over: "Over" };
+export const statusLabel: Record<CollectionStatus, string> = { unpaid: "Pending", short: "Shortage", settled: "Settled", over: "Excess" };
+export const statusTone = { unpaid: "red", short: "amber", settled: "green", over: "blue" } as const;
 
 export interface Payment {
   ref_no: string;
@@ -46,6 +48,16 @@ export interface CollectionRow {
   branch_id: string | null;
   branch_name: string;
   reported_by: string;
+  /** Everything accounted for that day, before deductions. */
+  sales: number;
+  sales_split: { balut: number; penoy: number; other: number } | null;
+  /** Approved only. */
+  salary_deductions: number;
+  other_deductions: number;
+  pending_deductions: number;
+  /** Damage or returns on the report are still to be checked. */
+  review_pending: boolean;
+  /** Final expected remittance: sales less approved deductions. */
   expected: number;
   declared: number;
   collected_cash: number;
@@ -62,33 +74,40 @@ export const COLLECTIONS_PAGE = 5;
 
 export type CollectionView = { mode: "day"; day: string } | { mode: "outstanding" };
 
+const collectionQuery = (view: CollectionView) => {
+  const q = core().from("v_collections").select("*", { count: "exact" });
+  return (
+    view.mode === "day"
+      ? q.eq("report_date", view.day).order("branch_name").order("location_name")
+      : q.in("status", ["unpaid", "short", "over"]).order("report_date").order("location_name")
+  ).order("report_id");
+};
+
 export const useCollections = (view: CollectionView, page: number) =>
   useQuery({
     queryKey: ["collections", "list", view, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_collections").select("*", { count: "exact" });
-      q =
-        view.mode === "day"
-          ? q.eq("report_date", view.day).order("branch_name").order("location_name")
-          : q.in("status", ["unpaid", "short", "over"]).order("report_date").order("location_name");
-      const res = await q.order("report_id").range(page * COLLECTIONS_PAGE, page * COLLECTIONS_PAGE + COLLECTIONS_PAGE - 1);
+      const res = await collectionQuery(view).range(page * COLLECTIONS_PAGE, page * COLLECTIONS_PAGE + COLLECTIONS_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as CollectionRow[], total: res.count ?? 0 };
     },
   });
+
+export const allCollections = (view: CollectionView) => fetchAll<CollectionRow>((from, to) => collectionQuery(view).range(from, to));
 
 /** The day's totals across every report, not just the page shown. */
 export const useCollectionTotals = (day: string) =>
   useQuery({
     queryKey: ["collections", "totals", day],
     queryFn: async () => {
-      const res = await core().from("v_collections").select("expected,collected,balance").eq("report_date", day);
+      const res = await core().from("v_collections").select("sales,salary_deductions,other_deductions,expected,collected,balance").eq("report_date", day);
       if (res.error) throw new Error(res.error.message);
-      const rows = (res.data ?? []) as { expected: number; collected: number; balance: number }[];
-      const sum = (k: "expected" | "collected" | "balance") => rows.reduce((s, r) => s + Number(r[k]), 0);
+      type Totals = Pick<CollectionRow, "sales" | "salary_deductions" | "other_deductions" | "expected" | "collected" | "balance">;
+      const rows = (res.data ?? []) as Totals[];
+      const sum = (k: keyof Totals) => rows.reduce((s, r) => s + Number(r[k]), 0);
       // Outstanding is after settlements, so a written-off shortage no longer counts.
-      return { expected: sum("expected"), collected: sum("collected"), outstanding: sum("balance") };
+      return { sales: sum("sales"), deductions: sum("salary_deductions") + sum("other_deductions"), expected: sum("expected"), collected: sum("collected"), outstanding: sum("balance") };
     },
   });
 
@@ -123,7 +142,7 @@ export const useSettle = () => {
 
 export interface StatementRow {
   entry_date: string;
-  entry_kind: "opening" | "report" | "payment" | SettlementKind;
+  entry_kind: "opening" | "report" | "payment" | "salary_deduction" | "other_deduction" | SettlementKind;
   ref_no: string | null;
   note: string | null;
   by_name: string | null;
@@ -159,6 +178,7 @@ export interface PerformanceRow {
   returned: number;
   accounted: number;
   collected: number;
+  deductions: number;
   concerns: number;
 }
 
@@ -219,6 +239,125 @@ export const useTurnOver = () => {
   return useMutation({
     mutationFn: async (v: { id: string; cash: number; gcash: number; note: string | null }) => {
       const res = await save("core.turn_over_collection", { p_id: v.id, p_cash: v.cash, p_gcash: v.gcash, p_note: v.note }, `Money turned over ${formatPeso(v.cash + v.gcash)}`);
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["collections"] }),
+  });
+};
+
+// ---- Deductions: what a vendor keeps from the day's sales (salary or other), once management approves it ----
+
+export type DeductionStatus = "pending" | "approved" | "rejected" | "cancelled";
+export const deductionLabel: Record<DeductionStatus, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
+export const deductionTone = { pending: "amber", approved: "green", rejected: "red", cancelled: "stone" } as const;
+export const deductionCategory = { salary: "Salaries", other: "Others" } as const;
+
+export interface DeductionRow {
+  id: string;
+  ref_no: string;
+  deduct_on: string;
+  category: "salary" | "other";
+  amount: number;
+  description: string;
+  attachment_path: string | null;
+  status: DeductionStatus;
+  location_name: string;
+  branch_name: string;
+  entered_by: string | null;
+  decided_by: string | null;
+  decision_note: string | null;
+  can_decide: boolean;
+}
+
+export type DeductionView = { mode: "pending" } | { mode: "month"; from: string; to: string };
+export const DEDUCTIONS_PAGE = 8;
+
+const deductionQuery = (view: DeductionView) => {
+  const q = core().from("v_deductions").select("*", { count: "exact" });
+  return (view.mode === "pending" ? q.eq("status", "pending").order("deduct_on") : q.gte("deduct_on", view.from).lte("deduct_on", view.to).order("deduct_on", { ascending: false })).order("ref_no", {
+    ascending: false,
+  });
+};
+
+export const useDeductions = (view: DeductionView, page: number) =>
+  useQuery({
+    queryKey: ["collections", "deductions", view, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await deductionQuery(view).range(page * DEDUCTIONS_PAGE, page * DEDUCTIONS_PAGE + DEDUCTIONS_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as DeductionRow[], total: res.count ?? 0 };
+    },
+  });
+
+export const allDeductions = (view: DeductionView) => fetchAll<DeductionRow>((from, to) => deductionQuery(view).range(from, to));
+
+export const useDecideDeduction = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; approve: boolean; note: string | null }) => {
+      const res = await core().rpc("decide_deduction", { p_deduction_id: v.id, p_approve: v.approve, p_note: v.note });
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["collections"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+};
+
+// ---- What each branch store remits against its closing report ----
+
+export interface BranchRemittanceRow {
+  report_id: string;
+  report_ref: string;
+  report_date: string;
+  location_name: string;
+  branch_id: string | null;
+  branch_name: string | null;
+  closed_by: string | null;
+  cash_expected: number;
+  gcash_expected: number;
+  expected: number;
+  cash_counted: number;
+  received: number;
+  difference: number;
+  status: CollectionStatus;
+  payments: Payment[];
+  concerns: string | null;
+}
+
+export const REMITTANCES_PAGE = 7;
+
+const remittanceQuery = (open: boolean) => {
+  const q = core().from("v_branch_remittances").select("*", { count: "exact" });
+  return (open ? q.neq("status", "settled") : q).order("report_date", { ascending: false }).order("report_ref", { ascending: false });
+};
+
+export const useBranchRemittances = (open: boolean, page: number) =>
+  useQuery({
+    queryKey: ["collections", "branches", open, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await remittanceQuery(open).range(page * REMITTANCES_PAGE, page * REMITTANCES_PAGE + REMITTANCES_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as BranchRemittanceRow[], total: res.count ?? 0 };
+    },
+  });
+
+export const allBranchRemittances = (open: boolean) => fetchAll<BranchRemittanceRow>((from, to) => remittanceQuery(open).range(from, to));
+
+export const useRecordBranchRemittance = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { reportId: string; cash: number; gcash: number; note: string | null }) => {
+      const res = await save(
+        "core.record_branch_remittance",
+        { p_report_id: v.reportId, p_cash: v.cash, p_gcash: v.gcash, p_received_on: todayIso(), p_note: v.note },
+        `Branch remittance ${formatPeso(v.cash + v.gcash)}`,
+      );
       if (res.error) throw new Error(res.error.message);
       return res.data;
     },

@@ -1,11 +1,13 @@
 import { Paperclip, Plus, Receipt } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
+import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
+  allExpenses,
   EXPENSES_PAGE,
   expenseLabel,
   expenseTone,
@@ -101,6 +103,23 @@ export default function Expenses() {
                       ))}
                     </Select>
                     <Input aria-label="Month" type="month" max={todayIso().slice(0, 7)} className="w-auto!" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+                    <ExportButton
+                      name={`Expenses ${month}`}
+                      rows={() => allExpenses(view)}
+                      columns={[
+                        ["Expense", (x) => x.ref_no],
+                        ["Date", (x) => x.spent_on],
+                        ["Branch", (x) => x.branch_name],
+                        ["Category", (x) => x.category_name],
+                        ["Amount", (x) => Number(x.amount)],
+                        ["Description", (x) => x.description],
+                        ["Paid to", (x) => x.payee],
+                        ["Paid with", (x) => paidWithLabel[x.paid_with]],
+                        ["Status", (x) => expenseLabel[x.status]],
+                        ["Recorded by", (x) => x.recorded_by],
+                        ["Decided by", (x) => x.decided_by],
+                      ]}
+                    />
                   </>
                 )}
               </header>

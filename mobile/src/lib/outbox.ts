@@ -15,6 +15,7 @@ export type OfflineFn =
   | "core.acknowledge_announcement" | "core.mark_conversation_read" | "core.send_message"
   | "core.start_conversation" | "core.submit_concern" | "core.reply_to_concern"
   | "core.report_equipment_problem" | "core.record_driver_collection"
+  | "core.submit_deduction" | "core.receive_delivery" | "core.confirm_dropoff"
   | "hr.clock_in" | "hr.clock_out" | "hr.update_task";
 
 export interface Op {

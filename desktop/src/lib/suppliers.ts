@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 
 export interface SupplierInput {
@@ -55,13 +56,15 @@ export const useSetSupplierActive = () =>
 
 // ---- Deliveries, prices, performance -------------------------------------------
 
+/** Costs are null for everyone but the CEO, and for the CEO until a price is known. */
 export interface DeliveryLine {
+  product_id: string;
   product_name: string;
   delivered: number;
   broken: number;
   accepted: number;
-  unit_cost: number;
-  cost: number;
+  unit_cost: number | null;
+  cost: number | null;
 }
 
 export interface DeliveryRow {
@@ -72,7 +75,7 @@ export interface DeliveryRow {
   supplier_name: string;
   location_name: string;
   note: string | null;
-  total_cost: number;
+  total_cost: number | null;
   delivered: number;
   broken: number;
   lines: DeliveryLine[];
@@ -82,23 +85,42 @@ export interface DeliveryRow {
 /** One line per delivery: this many fit 1366×768 under the tabs. */
 export const DELIVERIES_PAGE = 8;
 
-/** Newest first; "" = every supplier. */
-export const useDeliveries = (supplierId: string, page: number) =>
+const deliveryQuery = (supplierId: string, noCost: boolean) => {
+  let q = core().from("v_deliveries").select("*", { count: "exact" });
+  if (supplierId) q = q.eq("supplier_id", supplierId);
+  if (noCost) q = q.is("total_cost", null);
+  return q.order("received_on", { ascending: false }).order("created_at", { ascending: false }).order("id");
+};
+
+/** Newest first; "" = every supplier. `noCost` (CEO): only deliveries still waiting for a price. */
+export const useDeliveries = (supplierId: string, noCost: boolean, page: number) =>
   useQuery({
-    queryKey: ["suppliers", "deliveries", supplierId, page],
+    queryKey: ["suppliers", "deliveries", supplierId, noCost, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_deliveries").select("*", { count: "exact" });
-      if (supplierId) q = q.eq("supplier_id", supplierId);
-      const res = await q
-        .order("received_on", { ascending: false })
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(page * DELIVERIES_PAGE, page * DELIVERIES_PAGE + DELIVERIES_PAGE - 1);
+      const res = await deliveryQuery(supplierId, noCost).range(page * DELIVERIES_PAGE, page * DELIVERIES_PAGE + DELIVERIES_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DeliveryRow[], total: res.count ?? 0 };
     },
   });
+
+export const allDeliveries = (supplierId: string, noCost: boolean) => fetchAll<DeliveryRow>((from, to) => deliveryQuery(supplierId, noCost).range(from, to));
+
+/** The CEO fills in, or corrects, what a delivery cost per egg. */
+export const useSetDeliveryCost = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { deliveryId: string; productId: string; cost: number }) => {
+      const res = await core().rpc("set_delivery_cost", { p_delivery_id: v.deliveryId, p_product_id: v.productId, p_unit_cost: v.cost });
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["suppliers"] });
+      void qc.invalidateQueries({ queryKey: ["costing"] });
+    },
+  });
+};
 
 export const useRecordDelivery = () => {
   const qc = useQueryClient();
@@ -118,7 +140,7 @@ export const useRecordDelivery = () => {
         p_note: v.note,
       });
       if (res.error) throw new Error(res.error.message);
-      return res.data as { ref_no: string; total_cost: number };
+      return res.data as { ref_no: string; total_cost: number | null };
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["suppliers"] });
@@ -184,8 +206,10 @@ export interface SupplierPerformanceRow {
   delivered: number;
   broken: number;
   accepted: number;
-  cost: number;
+  cost: number | null;
   last_received_on: string;
+  /** Deliveries still without a price, so not in `cost` (CEO only). */
+  unpriced: number | null;
 }
 
 export const useSupplierPerformance = (from: string, to: string) =>

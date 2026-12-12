@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
+import CeoOverview from "../components/dashboard/CeoOverview";
 import ClockCard from "../components/attendance/ClockCard";
 import AccountsWithoutLogin from "../components/dashboard/AccountsWithoutLogin";
 import AttendanceToday from "../components/dashboard/AttendanceToday";
@@ -24,6 +25,7 @@ export default function Dashboard() {
   // Each widget appears only for users whose permissions allow it.
   // The database enforces the same rules (RLS); this just avoids empty cards.
   const show = {
+    business: can("dashboard.ceo.view"),
     stats: can("hr.employee.view"),
     approvals: can("hr.request.approve") || can("hr.request.view") || can("hr.request.submit"),
     headcount: can("hr.employee.view"),
@@ -56,6 +58,7 @@ export default function Dashboard() {
         </Button>
       </header>
 
+      {show.business && <CeoOverview />}
       {show.stats && <StatCards />}
 
       <div className="grid gap-5 xl:grid-cols-3">

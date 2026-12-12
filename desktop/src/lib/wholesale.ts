@@ -152,7 +152,9 @@ export const useCreateOrder = () =>
   );
 
 export const useDeliverOrder = () =>
-  useWholesaleMutation(async (id: string) => check<{ ref_no: string; due_on: string }>(await core().rpc("deliver_wholesale_order", { p_order_id: id })));
+  useWholesaleMutation(async (v: { id: string; recipient: string | null }) =>
+    check<{ ref_no: string; due_on: string }>(await core().rpc("deliver_wholesale_order", { p_order_id: v.id, p_recipient: v.recipient })),
+  );
 
 export const useCancelOrder = () =>
   useWholesaleMutation(async (v: { id: string; reason: string }) => check(await core().rpc("cancel_wholesale_order", { p_order_id: v.id, p_reason: v.reason })));
@@ -163,3 +165,36 @@ export const useRecordPayment = () =>
       await core().rpc("record_wholesale_payment", { p_order_id: v.id, p_amount: v.amount, p_method: v.method, p_reference: v.reference, p_note: v.note }),
     ),
   );
+
+export interface FreshEggSummary {
+  received: number;
+  incubated: number;
+  sold: number;
+  sales: number;
+  on_hand: number;
+  /** Null for everyone who may not see costs. */
+  unit_cost: number | null;
+  sold_cost: number | null;
+}
+
+export interface FreshEggCustomerRow {
+  customer_id: string;
+  customer_name: string;
+  orders: number;
+  eggs: number;
+  sales: number;
+  last_on: string;
+}
+
+export const useFreshEggSummary = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["wholesale", "fresh-summary", from, to],
+    queryFn: async () => check<FreshEggSummary | null>(await core().rpc("fresh_egg_summary", { p_from: from, p_to: to }).maybeSingle()),
+  });
+
+/** One row per customer who bought fresh eggs: a few dozen at most. */
+export const useFreshEggCustomers = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["wholesale", "fresh-customers", from, to],
+    queryFn: async () => check<FreshEggCustomerRow[]>(await core().rpc("fresh_egg_customers", { p_from: from, p_to: to })),
+  });

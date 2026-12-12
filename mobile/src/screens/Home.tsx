@@ -3,6 +3,7 @@ import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { cached } from "../lib/cached";
+import { myOutlets, type Outlet } from "../lib/outlets";
 import { onSynced, save, waiting, type Op } from "../lib/outbox";
 import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
@@ -11,10 +12,13 @@ import AnnouncementsCard from "./AnnouncementsCard";
 import ConcernsCard from "./ConcernsCard";
 import ApprovalsCard from "./ApprovalsCard";
 import DailyReportCard from "./DailyReportCard";
+import DeductionsCard from "./DeductionsCard";
 import DriverCard from "./DriverCard";
 import EquipmentCard from "./EquipmentCard";
 import { Menu, MenuButton, sectionLabel, useMenuCounts, type Section } from "./Menu";
 import MessagesCard from "./MessagesCard";
+import ReceiveCard from "./ReceiveCard";
+import RemittanceCard from "./RemittanceCard";
 import SellCard from "./SellCard";
 import SyncBanner from "./SyncBanner";
 
@@ -59,6 +63,7 @@ export default function Home() {
   const me = profile?.employee_id;
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
+  const [outlets, setOutlets] = useState<Outlet[]>([]); // own vendor stock or kiosks
   const [clockOps, setClockOps] = useState<{ in?: Op; out?: Op }>({}); // clocked in/out offline, not sent yet
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -70,7 +75,7 @@ export default function Home() {
 
   const load = useCallback(async () => {
     if (!me) return;
-    const [a, t, ins, outs, updates] = await Promise.all([
+    const [a, t, ins, outs, updates, o] = await Promise.all([
       // Two rows: an open night shift can belong to yesterday's date.
       cached("attendance", () =>
         hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name,offline").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
@@ -87,9 +92,11 @@ export default function Home() {
       waiting("hr.clock_in"),
       waiting("hr.clock_out"),
       waiting("hr.update_task"),
+      myOutlets(me),
     ]);
-    const err = a.error ?? t.error;
+    const err = a.error ?? t.error ?? o.error;
     setError(err ? err.message : null);
+    if (o.data) setOutlets(o.data);
     if (a.data) setAttendance(a.data as AttendanceRow[]);
     setClockOps({ in: ins.at(-1), out: outs.at(-1) });
     if (t.data) {
@@ -149,7 +156,7 @@ export default function Home() {
   }
 
   const detail = `${profile.position_title ?? ""}${profile.branch_name ? ` · ${profile.branch_name}` : ""}`;
-  const sections: Section[] = canApprove ? ["home", "approvals", "messages", "concerns", "equipment"] : ["home", "messages", "concerns", "equipment"];
+  const sections: Section[] = ["home", ...(canApprove ? (["approvals"] as const) : []), ...(outlets.length ? (["remittance"] as const) : []), "messages", "concerns", "equipment"];
   const open = attendance.find((r) => r.time_in && !r.time_out);
   const today = attendance.find((r) => r.work_date === todayManila());
   const clockIn = () => save("hr.clock_in", { p_note: null, p_at: new Date().toISOString() }, "Clock in");
@@ -180,9 +187,13 @@ export default function Home() {
           <>
             <AnnouncementsCard refreshKey={refreshKey} />
 
+            {outlets.length > 0 && <ReceiveCard outlets={outlets} refreshKey={refreshKey} onReceived={() => setRefreshKey((k) => k + 1)} />}
+
             {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
             {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
+
+            {outlets.length > 0 && <DeductionsCard outlets={outlets} refreshKey={refreshKey} />}
 
             {me && <DriverCard refreshKey={refreshKey} />}
 
@@ -266,6 +277,7 @@ export default function Home() {
         )}
 
         {section === "approvals" && canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
+        {section === "remittance" && <RemittanceCard refreshKey={refreshKey} />}
         {section === "messages" && me && <MessagesCard me={me} refreshKey={refreshKey} />}
         {section === "concerns" && <ConcernsCard refreshKey={refreshKey} />}
         {section === "equipment" && <EquipmentCard refreshKey={refreshKey} />}

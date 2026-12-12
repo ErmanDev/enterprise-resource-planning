@@ -72,7 +72,7 @@ export function Prices({ suppliers }: { suppliers: SupplierRow[] }) {
           <ErrorNote error={setPrice.error} />
         </div>
       )}
-      <QueryState query={prices} isEmpty={(d) => d.length === 0} empty="No agreed prices yet. Deliveries from this supplier need a price typed in.">
+      <QueryState query={prices} isEmpty={(d) => d.length === 0} empty="No agreed prices yet. Until there is one, you fill in the cost of each delivery yourself.">
         {(rows) => (
           <table className="w-full text-sm">
             <thead className="text-left text-xs text-stone-500">

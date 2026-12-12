@@ -1,5 +1,5 @@
 -- =====================================================================
--- Production output smoke test: harvest, recovery rate, cooking losses.
+-- Production output smoke test: final candling, recovery rate, cooking losses.
 -- Run against the seeded local DB (npx supabase db reset && pnpm seed:demo):
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/production_output_smoke.sql
 -- Everything runs inside one transaction and is rolled back at the end.
@@ -32,7 +32,7 @@ $$;
 create function pg_temp.today() returns date language sql as $$ select (core.manila_now())::date $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
--- 1. Production staff harvest BAT-0001 (1000 loaded, 85 infertile + 12 dead at candling: 903 left)
+-- 1. Final candling of BAT-0001 (1000 loaded; first candling: 903 balut, 85 penoy, 12 rejected)
 select set_config('request.jwt.claims', json_build_object('sub', :'prodstaff', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$
@@ -42,33 +42,34 @@ declare
   h core.harvests;
   v record;
 begin
-  if not pg_temp.refused(format('select core.harvest_batch(%L, %L, 904, 0, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
-    raise exception 'FAIL: more balut than eggs left should be refused';
+  if not pg_temp.refused(format('select core.final_candling(%L, %L, 904, 0, 0, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: more balut than the first candling left should be refused';
   end if;
-  if not pg_temp.refused(format('select core.harvest_batch(%L, %L, 800, 86, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
-    raise exception 'FAIL: more penoy than infertile eggs should be refused';
+  -- Counting the first candling's 85 penoy and 12 rejects again must not work
+  if not pg_temp.refused(format('select core.final_candling(%L, %L, 875, 85, 40, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: eggs taken out at the first candling can''t be deducted again';
   end if;
-  if not pg_temp.refused(format('select core.harvest_batch(%L, %L, 800, 0, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.valstore'))) then
+  if not pg_temp.refused(format('select core.final_candling(%L, %L, 875, 10, 18, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.valstore'))) then
     raise exception 'FAIL: output goes to production, cooking or a warehouse, not a store';
   end if;
 
-  h := core.harvest_batch(current_setting('test.b1')::uuid, pg_temp.today(), 880, 80, current_setting('test.prodarea')::uuid, 'Day 17');
-  if h.rejects <> 40 or pg_temp.qty('test.prodarea', 'Raw balut') <> raw0 + 880 or pg_temp.qty('test.prodarea', 'Penoy') <> pen0 + 80 then
-    raise exception 'FAIL: 880 balut + 80 penoy into stock, 40 rejects; got %', h;
+  h := core.final_candling(current_setting('test.b1')::uuid, pg_temp.today(), 875, 10, 18, current_setting('test.prodarea')::uuid, 'Day 17');
+  if (h.balut, h.penoy, h.rejects) is distinct from (875, 95, 30)
+     or pg_temp.qty('test.prodarea', 'Raw balut') <> raw0 + 875 or pg_temp.qty('test.prodarea', 'Penoy') <> pen0 + 10 then
+    raise exception 'FAIL: 875 balut and only the 10 new penoy into stock; 95 penoy and 30 rejects in all; got %', h;
   end if;
   select * into v from core.v_batches where id = current_setting('test.b1')::uuid;
-  if (v.recovery, v.in_incubator, v.next_candling_on, v.balut) is distinct from (96.0, 0, null::date, 880) then
-    raise exception 'FAIL: recovery (880 + 80) / 1000 = 96.0%%, nothing left in the incubator; got %', v;
+  if (v.first_recovery, v.recovery, v.left_after_first, v.lost_since_first, v.in_incubator, v.next_candling_on, v.balut, v.uncooked)
+     is distinct from (90.3, 97.0, 903, 28, 0, null::date, 875, 875) then
+    raise exception 'FAIL: 90.3%% at the first candling, (875 + 95) / 1000 = 97.0%% in all, 28 lost since the first; got %', v;
   end if;
-  if not pg_temp.refused(format('select core.harvest_batch(%L, %L, 1, 0, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
-    raise exception 'FAIL: a batch is harvested once';
-  end if;
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, 1, 0)', current_setting('test.b1'), pg_temp.today())) then
-    raise exception 'FAIL: a harvested batch takes no more candling';
+  if not pg_temp.refused(format('select core.final_candling(%L, %L, 875, 10, 18, %L)', current_setting('test.b1'), pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: a batch has one final candling';
   end if;
 
-  -- An early harvest with nothing usable: no stock movement, all rejects.
-  h := core.harvest_batch(current_setting('test.b2')::uuid, pg_temp.today(), 0, 0, current_setting('test.prodarea')::uuid, 'Power cut');
+  -- A batch with nothing usable: no stock movement, all rejects.
+  perform core.first_candling(current_setting('test.b2')::uuid, pg_temp.today(), 0, 0, 400, null, 'Power cut');
+  h := core.final_candling(current_setting('test.b2')::uuid, pg_temp.today(), 0, 0, 0, current_setting('test.prodarea')::uuid, 'Power cut');
   if h.movement_id is not null or h.rejects <> 400 then
     raise exception 'FAIL: nothing usable: no stock, 400 rejects; got %', h;
   end if;
@@ -87,8 +88,8 @@ declare
   t0 record;
 begin
   select * into t0 from core.cooking_totals(pg_temp.today(), pg_temp.today());
-  if not pg_temp.refused(format('select core.harvest_batch(id, %L, 0, 0, %L) from core.incubation_batches where ref_no = ''BAT-0003''', pg_temp.today(), current_setting('test.prodarea'))) then
-    raise exception 'FAIL: cooking staff don''t harvest';
+  if not pg_temp.refused(format('select core.first_candling(id, %L, 300, 0, 0) from core.incubation_batches where ref_no = ''BAT-0003''', pg_temp.today())) then
+    raise exception 'FAIL: cooking staff don''t candle';
   end if;
   k := core.record_cooking(current_setting('test.prodarea')::uuid, current_setting('test.cookarea')::uuid, pg_temp.today(), 500, 488, current_setting('test.b1')::uuid, 'Morning pot');
   if k.ref_no !~ '^CKG-\d{4,}$' or k.losses <> 12 or pg_temp.qty('test.prodarea', 'Raw balut') <> raw0 - 500 or pg_temp.qty('test.cookarea', 'Cooked balut') <> ckd0 + 488 then
@@ -110,7 +111,10 @@ begin
   end if;
   if not pg_temp.refused(format('select core.record_cooking(%L, %L, %L, 10, 10, %L)', current_setting('test.prodarea'), current_setting('test.cookarea'), pg_temp.today(),
                                 (select id from core.incubation_batches where ref_no = 'BAT-0003'))) then
-    raise exception 'FAIL: a cooking can only name a harvested batch';
+    raise exception 'FAIL: a cooking can only name a batch after its final candling';
+  end if;
+  if not pg_temp.refused(format('select core.record_cooking(%L, %L, %L, 376, 370, %L)', current_setting('test.prodarea'), current_setting('test.cookarea'), pg_temp.today(), current_setting('test.b1'))) then
+    raise exception 'FAIL: only 375 of the batch''s 875 balut are not yet cooked';
   end if;
 end $$;
 reset role;
@@ -121,9 +125,14 @@ set role authenticated;
 do $$
 declare v record;
 begin
-  select * into v from core.recovery_by_supplier(pg_temp.today(), pg_temp.today()) where supplier_name = 'Dalisay Duck Farm';
-  if (v.batches, v.eggs, v.balut, v.penoy, v.rejects) is distinct from (1, 1000, 880, 80, 40) then
-    raise exception 'FAIL: Dalisay recovery today: 1 batch, 1000 eggs, 880 balut, 80 penoy, 40 rejects; got %', v;
+  -- By loading date: BAT-0001 (candled twice) and BAT-0003 (not yet)
+  select * into v from core.candling_recovery(pg_temp.today() - 30, pg_temp.today(), 'supplier') where label = 'Dalisay Duck Farm';
+  if (v.batches, v.eggs, v.first_eggs, v.first_balut, v.first_penoy, v.first_rejected, v.final_eggs, v.final_balut, v.penoy, v.rejected)
+     is distinct from (2, 1300, 1000, 903, 85, 12, 1000, 875, 95, 30) then
+    raise exception 'FAIL: Dalisay: 2 batches, 1300 eggs, 903 of 1000 at the first candling, 875 at the final; got %', v;
+  end if;
+  if (select sum(eggs) from core.candling_recovery(pg_temp.today() - 30, pg_temp.today(), 'date')) <> (select sum(eggs) from core.candling_recovery(pg_temp.today() - 30, pg_temp.today(), 'person')) then
+    raise exception 'FAIL: the same eggs whichever way they are grouped';
   end if;
   if not exists (select 1 from core.v_cookings where batch_ref = 'BAT-0001' and losses = 12) then
     raise exception 'FAIL: production staff see the cooking with its losses';

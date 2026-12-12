@@ -15,6 +15,8 @@ export default function Suppliers() {
   const q = useSuppliers();
   const setActive = useSetSupplierActive();
   const [editing, setEditing] = useState<SupplierRow | "new" | null>(null);
+  // What the eggs cost is the CEO's business only.
+  const tabs = allTabs.filter((t) => t.key !== "prices" || canGlobally("costing.view") || canGlobally("procurement.price"));
   const [tab, setTab] = useTab(tabs);
   const suppliers = q.data ?? [];
 
@@ -25,7 +27,7 @@ export default function Suppliers() {
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <Truck className="size-6 text-stone-500" /> Suppliers
           </h1>
-          <p className="text-sm text-stone-500">Where the eggs come from: deliveries, broken eggs, agreed prices and how each supplier is doing.</p>
+          <p className="text-sm text-stone-500">Where the eggs come from: deliveries, broken eggs and how each supplier is doing.</p>
         </div>
         {tab === "list" && canManage && editing === null && (
           <Button variant="primary" onClick={() => setEditing("new")}>
@@ -106,7 +108,7 @@ export default function Suppliers() {
   );
 }
 
-const tabs = [
+const allTabs = [
   { key: "list", label: "Suppliers" },
   { key: "deliveries", label: "Deliveries" },
   { key: "prices", label: "Prices" },

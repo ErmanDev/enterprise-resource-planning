@@ -12,7 +12,7 @@ export type OfflineFn =
   | "core.start_conversation" | "core.submit_concern" | "core.reply_to_concern"
   | "core.report_equipment_problem" | "core.record_sale" | "core.record_return"
   | "core.submit_branch_report" | "core.record_stock" | "core.record_count" | "core.receive_delivery"
-  | "core.record_collection" | "core.turn_over_collection" | "core.submit_expense"
+  | "core.record_collection" | "core.record_branch_remittance" | "core.turn_over_collection" | "core.submit_expense"
   | "hr.clock_in" | "hr.clock_out" | "hr.record_attendance" | "hr.update_task";
 
 export interface Op {

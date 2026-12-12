@@ -35,3 +35,4 @@ Thumbs.db
 *.log
 npm-debug.log*
 pnpm-debug.log*
+server/demo-credentials.hosted.md

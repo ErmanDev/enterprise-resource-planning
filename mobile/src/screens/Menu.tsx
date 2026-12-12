@@ -4,11 +4,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { core } from "../lib/supabase";
 import { color } from "../ui";
 
-export type Section = "home" | "approvals" | "messages" | "concerns" | "equipment";
+export type Section = "home" | "approvals" | "remittance" | "messages" | "concerns" | "equipment";
 
 export const sectionLabel: Record<Section, string> = {
   home: "Home",
   approvals: "Approvals",
+  remittance: "My remittance",
   messages: "Messages",
   concerns: "Concerns & feedback",
   equipment: "Equipment & supplies",

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { fetchAll } from "./export";
 import { core, supabase } from "./supabase";
 import { save } from "./outbox";
 import { isOnline } from "./net";
@@ -58,23 +59,26 @@ function check<T>(res: { data: unknown; error: { message: string; code?: string 
   return res.data as T;
 }
 
+const expenseQuery = (view: ExpenseView) => {
+  let q = core().from("v_expenses").select("*", { count: "exact" });
+  if (view.mode === "decide") return q.eq("can_decide", true).order("spent_on").order("ref_no", { ascending: false });
+  q = q.gte("spent_on", view.from).lte("spent_on", view.to);
+  if (view.status) q = q.eq("status", view.status);
+  return q.order("spent_on", { ascending: false }).order("ref_no", { ascending: false });
+};
+
 export const useExpenses = (view: ExpenseView, page: number) =>
   useQuery({
     queryKey: ["expenses", "list", view, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_expenses").select("*", { count: "exact" });
-      if (view.mode === "decide") q = q.eq("can_decide", true).order("spent_on");
-      else {
-        q = q.gte("spent_on", view.from).lte("spent_on", view.to);
-        if (view.status) q = q.eq("status", view.status);
-        q = q.order("spent_on", { ascending: false });
-      }
-      const res = await q.order("ref_no", { ascending: false }).range(page * EXPENSES_PAGE, page * EXPENSES_PAGE + EXPENSES_PAGE - 1);
+      const res = await expenseQuery(view).range(page * EXPENSES_PAGE, page * EXPENSES_PAGE + EXPENSES_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as ExpenseRow[], total: res.count ?? 0 };
     },
   });
+
+export const allExpenses = (view: ExpenseView) => fetchAll<ExpenseRow>((from, to) => expenseQuery(view).range(from, to));
 
 export const useExpenseTotals = (from: string, to: string) =>
   useQuery({
@@ -153,13 +157,14 @@ export const useAddCategory = () => useExpenseMutation(async (name: string) => c
 export const useSetCategoryActive = () =>
   useExpenseMutation(async (v: { id: string; active: boolean }) => check(await core().from("expense_categories").update({ is_active: v.active }).eq("id", v.id)));
 
-/** Opens the receipt in the browser (or the system viewer in the desktop app) with a link that works for 5 minutes. */
-export async function openReceipt(path: string) {
-  const res = await supabase.storage.from("receipts").createSignedUrl(path, 300);
+/** Opens an uploaded file in the browser (or the system viewer in the desktop app) with a link that works for 5 minutes. */
+export async function openFile(bucket: "receipts" | "deduction-photos", path: string) {
+  const res = await supabase.storage.from(bucket).createSignedUrl(path, 300);
   if (res.error) throw new Error(res.error.message);
   if ("__TAURI_INTERNALS__" in window) await openUrl(res.data.signedUrl);
   else window.open(res.data.signedUrl, "_blank", "noopener");
 }
+export const openReceipt = (path: string) => openFile("receipts", path);
 
 export interface BudgetRow {
   branch_id: string | null;

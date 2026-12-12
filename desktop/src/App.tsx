@@ -28,6 +28,7 @@ import Costs from "./pages/Costs";
 import Expenses from "./pages/Expenses";
 import Equipment from "./pages/Equipment";
 import Communication from "./pages/Communication";
+import Performance from "./pages/Performance";
 import Production from "./pages/Production";
 import Suppliers from "./pages/Suppliers";
 import Setup from "./pages/Setup";
@@ -68,6 +69,7 @@ export default function App() {
         <Route path="branch" element={<BranchOps />} />
         <Route path="logistics" element={<Logistics />} />
         <Route path="wholesale" element={<Wholesale />} />
+        <Route path="performance" element={<Performance />} />
         <Route path="costs" element={<Costs />} />
         <Route path="expenses" element={<Expenses />} />
         <Route path="equipment" element={<Equipment />} />
