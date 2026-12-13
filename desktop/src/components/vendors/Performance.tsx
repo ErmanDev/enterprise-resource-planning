@@ -26,7 +26,7 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
       <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
-        <p className="flex-1 text-xs text-stone-500">Sell-through = sold ÷ (opening + received) on reported days. Collected = money received ÷ accounted sales.</p>
+        <p className="flex-1 text-xs text-stone-500">Sell-through = sold ÷ (opening + received) on reported days. Expected = accounted sales less approved deductions. Collected = money received ÷ expected.</p>
         <Input aria-label="Month" type="month" max={todayIso().slice(0, 7)} className="w-auto!" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
       </header>
       <QueryState query={perf} isEmpty={() => rows.length === 0} empty="No vendor or kiosk activity this month.">
@@ -41,6 +41,8 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
                   <th className="px-3 py-2 text-right">Sell-through</th>
                   <th className="px-3 py-2 text-right">Damaged</th>
                   <th className="px-3 py-2 text-right">Accounted</th>
+                  <th className="px-3 py-2 text-right">Deductions</th>
+                  <th className="px-3 py-2 text-right">Expected</th>
                   <th className="px-3 py-2 text-right">Collected</th>
                   <th className="px-4 py-2 text-right">Concerns</th>
                 </tr>
@@ -49,7 +51,8 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
                 {shown.map((r) => {
                   const o = byId.get(r.location_id)!;
                   const missed = r.days_out - r.reports;
-                  const owed = Number(r.accounted) - Number(r.collected);
+                  const expected = Number(r.accounted) - Number(r.deductions);
+                  const owed = expected - Number(r.collected);
                   return (
                     <tr key={r.location_id}>
                       <td className="px-4 py-2">
@@ -63,8 +66,10 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
                       <td className="num px-3 py-2 text-right">{pct(r.sold, r.available)}</td>
                       <td className="num px-3 py-2 text-right">{pct(r.damaged, r.available)}</td>
                       <td className="num px-3 py-2 text-right">{formatPeso(Number(r.accounted))}</td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(Number(r.deductions))}</td>
+                      <td className="num px-3 py-2 text-right">{formatPeso(expected)}</td>
                       <td className="num px-3 py-2 text-right">
-                        {pct(Number(r.collected), Number(r.accounted))}
+                        {pct(Number(r.collected), expected)}
                         {owed > 0.005 && <span className="block text-xs text-red-700">{formatPeso(owed)} owed</span>}
                       </td>
                       <td className="num px-4 py-2 text-right">{r.concerns}</td>

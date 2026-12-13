@@ -1,9 +1,11 @@
 import { Calculator } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
+import { Pricing } from "../components/costs/Pricing";
+import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
-import { Badge, ErrorNote, QueryState } from "../components/ui";
+import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   BATCH_COSTS_PAGE,
@@ -24,13 +26,27 @@ import { formatDate, formatInt, formatPeso, monthRange, todayIso } from "../lib/
 
 const peso4 = (n: number) => `₱${n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 
-/** What a piece of raw balut, penoy or egg really costs, and what wholesale earns. */
+const num = (n: number | null) => (n === null ? null : Number(n));
+
+/** The server refuses the figures anyway; this says why instead of showing empty lists. */
 export default function Costs() {
+  const { canGlobally } = useAuth();
+  if (canGlobally("costing.view")) return <CostTabs />;
+  return (
+    <div className="mx-auto max-w-6xl p-6">
+      <Empty>Costs and profit are only for the CEO and people the CEO allows.</Empty>
+    </div>
+  );
+}
+
+/** What a piece of raw balut, penoy or egg really costs, and what wholesale earns. */
+function CostTabs() {
   const { canGlobally } = useAuth();
   const tabs = [
     { key: "batches", label: "Product cost" },
     ...(canGlobally("profit.view")
       ? [
+          { key: "pricing", label: "Pricing" },
           { key: "branches", label: "Profit by branch" },
           { key: "products", label: "Profit by product" },
         ]
@@ -51,6 +67,7 @@ export default function Costs() {
       </header>
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
       {tab === "batches" && <Batches />}
+      {tab === "pricing" && <Pricing />}
       {tab === "branches" && <BranchProfit />}
       {tab === "products" && <ProductProfit />}
       {tab === "wholesale" && <WholesaleProfit />}
@@ -155,6 +172,20 @@ function WholesaleProfit() {
       <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
         <p className="flex-1 text-sm text-stone-500">Orders delivered in the month. Profit = sales + delivery fees − cost of the goods − our delivery cost.</p>
         <Input aria-label="Month" type="month" max={todayIso().slice(0, 7)} className="w-auto!" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        <ExportButton
+          name={`Wholesale profit ${month}`}
+          rows={q.data ?? []}
+          columns={[
+            ["Customer", (r) => r.customer_name],
+            ["Orders", (r) => r.orders],
+            ["Units", (r) => r.units],
+            ["Sales", (r) => Number(r.sales)],
+            ["Delivery fees", (r) => Number(r.fees)],
+            ["Cost of goods", (r) => num(r.goods_cost)],
+            ["Our delivery cost", (r) => Number(r.delivery_cost)],
+            ["Profit", (r) => num(r.profit)],
+          ]}
+        />
       </header>
       <QueryState query={q} isEmpty={(d) => d.length === 0} empty="No wholesale orders delivered this month.">
         {(rows) => {
@@ -357,6 +388,19 @@ function BranchProfit() {
       <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
         <p className="flex-1 text-sm text-stone-500">Sales − cost of the goods sold − stock lost (damage, count shortfalls) − approved expenses.</p>
         <MonthPicker month={month} onMonth={setMonth} />
+        <ExportButton
+          name={`Profit by branch ${month}`}
+          rows={q.data ?? []}
+          columns={[
+            ["Branch", (r) => r.name],
+            ["Sales", (r) => Number(r.revenue)],
+            ["Cost of goods", (r) => num(r.goods_cost)],
+            ["Stock lost", (r) => num(r.stock_lost)],
+            ["Gross profit", (r) => num(r.gross_profit)],
+            ["Expenses", (r) => Number(r.expenses)],
+            ["Profit", (r) => num(r.profit)],
+          ]}
+        />
       </header>
       <QueryState query={q} isEmpty={(d) => d.length === 0} empty="Nothing this month.">
         {(rows) => {
@@ -461,6 +505,18 @@ function ProductProfit() {
               <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
                 <p className="flex-1 text-sm text-stone-500">Gross profit = sales − what the goods cost. A damaged return refunds the money but keeps the cost.</p>
                 <MonthPicker month={month} onMonth={setMonth} />
+                <ExportButton
+                  name={`Profit by product ${month}`}
+                  rows={rows}
+                  columns={[
+                    ["Product", (r) => r.product_name],
+                    ["Sold through", (r) => channelLabel[r.channel]],
+                    ["Units", (r) => r.units],
+                    ["Sales", (r) => Number(r.revenue)],
+                    ["Cost of goods", (r) => num(r.goods_cost)],
+                    ["Gross profit", (r) => num(r.gross_profit)],
+                  ]}
+                />
               </header>
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-stone-500">

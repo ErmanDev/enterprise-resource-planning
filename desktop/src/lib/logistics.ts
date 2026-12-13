@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 
@@ -12,6 +13,9 @@ export const dispatchLabel: Record<DispatchStatus, string> = {
 };
 export const dispatchTone = { assigned: "blue", dispatched: "amber", received: "green", cancelled: "stone" } as const;
 
+export type DispatchCategory = "wholesale" | "vendor" | "branch" | "other";
+export const categoryLabel: Record<DispatchCategory, string> = { wholesale: "Wholesale", vendor: "Vendors & kiosks", branch: "Branches", other: "Other" };
+
 export interface DispatchRow {
   id: string;
   ref_no: string;
@@ -22,11 +26,16 @@ export interface DispatchRow {
   cancel_reason: string | null;
   from_location_id: string;
   from_name: string;
-  to_location_id: string;
+  /** Null: handed to `recipient`, outside the company. */
+  to_location_id: string | null;
   to_name: string;
-  driver_id: string;
+  /** Null: picked up by the receiver. */
+  driver_id: string | null;
   driver_name: string | null;
-  lines: { product_id: string; product_name: string; qty: number; received: number | null }[];
+  category: DispatchCategory;
+  recipient: string | null;
+  released_by: string | null;
+  lines: { product_id: string; product_name: string; qty: number; received: number | null; left_after: number | null }[];
   units: number;
   assigned_by: string | null;
   vehicle_id: string | null;
@@ -34,6 +43,9 @@ export interface DispatchRow {
   received_at: string | null;
   received_by: string | null;
   receive_note: string | null;
+  /** The driver's own confirmation, and what they say was wrong. */
+  driver_done_at: string | null;
+  driver_note: string | null;
   short: number | null;
   can_receive: boolean;
 }
@@ -84,7 +96,16 @@ function useLogisticsMutation<A, R>(fn: (a: A) => Promise<R>) {
 
 export const useAssignDelivery = () =>
   useLogisticsMutation(
-    async (v: { fromId: string; toId: string; driverId: string; vehicleId: string | null; day: string; lines: { product_id: string; qty: number }[]; note: string | null }) =>
+    async (v: {
+      fromId: string;
+      toId: string | null;
+      driverId: string | null;
+      vehicleId: string | null;
+      recipient: string | null;
+      day: string;
+      lines: { product_id: string; qty: number }[];
+      note: string | null;
+    }) =>
     check<{ ref_no: string }>(
       await core().rpc("assign_delivery", {
         p_from_location_id: v.fromId,
@@ -94,6 +115,7 @@ export const useAssignDelivery = () =>
         p_lines: v.lines,
         p_note: v.note,
         p_vehicle_id: v.vehicleId,
+        p_recipient: v.recipient,
       }),
     ),
   );
@@ -124,3 +146,56 @@ export const useAddVehicle = () =>
 
 export const useSetVehicleActive = () =>
   useLogisticsMutation(async (v: { id: string; active: boolean }) => check(await core().from("vehicles").update({ is_active: v.active }).eq("id", v.id)));
+
+// ---- Dispatch report: every confirmed dispatch, wholesale deliveries included ----
+
+export interface DispatchLogRow {
+  id: string;
+  ref_no: string;
+  at: string;
+  category: DispatchCategory;
+  from_name: string;
+  receiver: string;
+  received_by: string | null;
+  released_by: string | null;
+  status: "received" | "on_the_road";
+  lines: { product_id: string; product_name: string; qty: number; left_after: number | null }[];
+}
+
+export interface DispatchTotalRow extends Record<DispatchCategory, number> {
+  product_id: string;
+  product_name: string;
+  total: number;
+  on_hand: number;
+}
+
+/** The totals table sits above the list, so fewer rows than other pages. */
+export const DISPATCH_LOG_PAGE = 5;
+
+const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+
+const logQuery = (from: string, to: string, category: DispatchCategory | "") => {
+  const q = core().from("v_dispatch_log").select("*", { count: "exact" }).gte("at", `${from}T00:00:00+08:00`).lt("at", `${nextDay(to)}T00:00:00+08:00`);
+  return (category ? q.eq("category", category) : q).order("at", { ascending: false }).order("id");
+};
+
+export const useDispatchLog = (from: string, to: string, category: DispatchCategory | "", page: number) =>
+  useQuery({
+    queryKey: ["logistics", "log", from, to, category, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await logQuery(from, to, category).range(page * DISPATCH_LOG_PAGE, page * DISPATCH_LOG_PAGE + DISPATCH_LOG_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as DispatchLogRow[], total: res.count ?? 0 };
+    },
+  });
+
+export const allDispatchLog = (from: string, to: string, category: DispatchCategory | "") =>
+  fetchAll<DispatchLogRow>((a, b) => logQuery(from, to, category).range(a, b));
+
+/** One row per product: a handful. */
+export const useDispatchTotals = (from: string, to: string) =>
+  useQuery({
+    queryKey: ["logistics", "totals", from, to],
+    queryFn: async () => check<DispatchTotalRow[]>(await core().rpc("dispatch_totals", { p_from: from, p_to: to })),
+  });

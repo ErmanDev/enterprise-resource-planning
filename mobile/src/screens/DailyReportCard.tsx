@@ -289,6 +289,7 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
               </View>
             </View>
             {outlet.kind === "kiosk" && <Text style={s.small}>{"Only money from sales you didn't ring up. Sales rung up on the phone are already counted."}</Text>}
+            <Text style={s.small}>{"Deductions you paid from your sales aren't taken off here. Add them under Deductions."}</Text>
             {t?.ready && <Difference value={t.difference} />}
             <Field label="Concerns (optional)" multiline value={draft.concerns} onChangeText={(v) => setDraft({ ...draft, concerns: v })} />
           </View>

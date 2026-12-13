@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 
@@ -79,6 +80,13 @@ export const useOnHand = (locationId: string) =>
       if (locationId) q = q.eq("location_id", locationId);
       return unwrap<OnHandRow[]>(await q);
     },
+  });
+
+/** Everything on hand, for exporting. */
+export const allOnHand = (locationId: string) =>
+  fetchAll<OnHandRow>((from, to) => {
+    const q = core().from("v_stock_on_hand").select("*");
+    return (locationId ? q.eq("location_id", locationId) : q).order("branch_name").order("location_name").order("product_name").range(from, to);
   });
 
 /** On hand, a page at a time (the Stock page); useOnHand above is for forms that need it all. */

@@ -79,27 +79,38 @@ begin
     raise exception 'FAIL: day 7, first candling due today, ready in 10 days, 500 in; got %', v;
   end if;
 
-  c := core.record_candling(b.id, pg_temp.today(), 85, 12, 'Clear eggs to penoy');
+  c := core.first_candling(b.id, pg_temp.today(), 403, 85, 12, current_setting('test.prodarea')::uuid, 'Clear eggs to penoy');
   select * into v from core.v_batches where id = b.id;
-  if (v.candlings, v.infertile, v.dead, v.in_incubator, v.next_candling_on, v.results -> 0 ->> 'day')
-     is distinct from (1, 85, 12, 403, pg_temp.today() + 7, '7') then
-    raise exception 'FAIL: after candling 85 infertile + 12 dead: 403 left, next on day 14; got %', v;
+  if (v.candlings, v.first_balut, v.first_penoy, v.first_rejected, v.first_recovery, v.in_incubator, v.next_candling_on, v.results -> 0 ->> 'day')
+     is distinct from (1, 403, 85, 12, 80.6, 403, pg_temp.today() + 7, '7') then
+    raise exception 'FAIL: first candling: 403 balut of 500 = 80.6%%, next on day 14; got %', v;
   end if;
   if (select eggs_in from core.v_incubators where id = current_setting('test.inc')::uuid) <> 403 then
     raise exception 'FAIL: the incubator holds 403 eggs';
   end if;
 
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, 400, 4)', b.id, pg_temp.today())) then
-    raise exception 'FAIL: candling can''t take out more eggs than are left';
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 403, 85, 12, %L)', b.id, pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: a batch has one first candling';
   end if;
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, 1, 0)', b.id, pg_temp.today() - 8)) then
+  b := core.load_batch(current_setting('test.inc')::uuid, current_setting('test.dalisay')::uuid, current_setting('test.mainwh')::uuid,
+                       current_setting('test.egg')::uuid, 100, pg_temp.today() - 6);
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 90, 5, 4, %L)', b.id, pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: 90 + 5 + 4 is not the 100 loaded: every egg must be accounted for';
+  end if;
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 90, 5, 5)', b.id, pg_temp.today())) then
+    raise exception 'FAIL: penoy needs somewhere to go';
+  end if;
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 100, 0, 0)', b.id, pg_temp.today() - 7)) then
     raise exception 'FAIL: candling before the loading day should be refused';
   end if;
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, 1, 0)', b.id, pg_temp.today() + 1)) then
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 100, 0, 0)', b.id, pg_temp.today() + 1)) then
     raise exception 'FAIL: candling in the future should be refused';
   end if;
-  if not pg_temp.refused(format('select core.record_candling(%L, %L, -1, 0)', b.id, pg_temp.today())) then
+  if not pg_temp.refused(format('select core.first_candling(%L, %L, 101, -1, 0)', b.id, pg_temp.today())) then
     raise exception 'FAIL: negative counts should be refused';
+  end if;
+  if not pg_temp.refused(format('select core.final_candling(%L, %L, 100, 0, 0, %L)', b.id, pg_temp.today(), current_setting('test.prodarea'))) then
+    raise exception 'FAIL: the first candling comes before the final one';
   end if;
 
   if not pg_temp.refused(format('select core.load_batch(%L, %L, %L, %L, %s, %L)', current_setting('test.inc'), current_setting('test.dalisay'),
@@ -140,7 +151,7 @@ do $$ begin
   if not exists (select 1 from core.v_batches where incubator_name = 'Test incubator') then
     raise exception 'FAIL: procurement sees batches (fertility per supplier)';
   end if;
-  if not pg_temp.refused(format('select core.record_candling(id, %L, 1, 0) from core.incubation_batches limit 1', pg_temp.today())) then
+  if not pg_temp.refused(format('select core.first_candling(id, %L, eggs, 0, 0) from core.incubation_batches where ref_no = ''BAT-0002''', pg_temp.today())) then
     raise exception 'FAIL: procurement doesn''t record candling';
   end if;
 end $$;

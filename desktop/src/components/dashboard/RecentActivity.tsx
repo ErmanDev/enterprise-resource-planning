@@ -17,6 +17,7 @@ export default function RecentActivity() {
                 <div className="min-w-0 flex-1">
                   <span className="font-medium">{a.actor_name}</span>{" "}
                   <span className="text-stone-600">{describeActivity(a.action, a.table_name, a.changed_columns)}</span>
+                  {a.actor_roles && <span className="block truncate text-xs text-stone-500" title={a.actor_roles}>as {a.actor_roles}</span>}
                 </div>
                 <time dateTime={a.occurred_at} className="shrink-0 text-xs text-stone-500">
                   {timeAgo(a.occurred_at)}

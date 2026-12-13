@@ -3,11 +3,12 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { blankToNull, Button, Field, Input, Select, Textarea } from "../components/form";
 import { BranchPerformance } from "../components/branch/Performance";
 import { BranchToday } from "../components/branch/Today";
+import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { BRANCH_REPORTS_PAGE, useBranchReports, useSubmitBranchReport, type BranchReportRow, type BranchStockLine } from "../lib/branch";
+import { allBranchReports, BRANCH_REPORTS_PAGE, useBranchReports, useSubmitBranchReport, type BranchReportRow, type BranchStockLine } from "../lib/branch";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
 import { useSalesTotals } from "../lib/sales";
 import { useBranches, useLocations } from "../lib/setup";
@@ -97,6 +98,31 @@ function DailyReports() {
                 </option>
               ))}
             </Select>
+            <ExportButton
+              name={`Branch daily reports ${todayIso()}`}
+              rows={async () => (await allBranchReports(locationId)).flatMap((r) => (r.stock.length ? r.stock : [null]).map((s) => ({ r, s })))}
+              columns={[
+                ["Date", ({ r }) => r.report_date],
+                ["Report", ({ r }) => r.ref_no],
+                ["Store", ({ r }) => r.location_name],
+                ["Counter sales", ({ r }) => Number(r.sales_total)],
+                ["Refunded", ({ r }) => Number(r.refunded)],
+                ["Cash expected", ({ r }) => Number(r.cash_expected)],
+                ["Cash counted", ({ r }) => Number(r.cash_counted)],
+                ["Difference", ({ r }) => Number(r.cash_diff)],
+                ["GCash", ({ r }) => Number(r.gcash)],
+                ["Product", ({ s }) => s?.product_name],
+                ["Beginning", ({ s }) => s?.start_qty],
+                ["Received", ({ s }) => s && s.received + s.moved_in],
+                ["Sent out or returned", ({ s }) => s?.moved_out],
+                ["Sold", ({ s }) => s?.sold],
+                ["Damaged", ({ s }) => s?.damaged],
+                ["Count fixes", ({ s }) => s && s.count_fix + s.adjusted],
+                ["Ending", ({ s }) => s?.end_qty],
+                ["Closed by", ({ r }) => r.closed_by],
+                ["Concerns", ({ r }) => r.concerns],
+              ]}
+            />
             {closable.length > 0 && (
               <Button variant="primary" onClick={() => setMode("close")}>
                 <Lock className="size-4" /> Close the day

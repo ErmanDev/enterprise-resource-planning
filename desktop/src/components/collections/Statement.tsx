@@ -1,5 +1,7 @@
 import { Printer } from "lucide-react";
 import { useState } from "react";
+import type { Column } from "../../lib/export";
+import { ExportButton } from "../ExportButton";
 import { Button, Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { QueryState } from "../ui";
@@ -12,8 +14,21 @@ function entryLabel(r: StatementRow) {
   if (r.entry_kind === "opening") return "Balance brought forward";
   if (r.entry_kind === "report") return "Daily report";
   if (r.entry_kind === "payment") return "Money received";
+  if (r.entry_kind === "salary_deduction") return "Salary deduction";
+  if (r.entry_kind === "other_deduction") return "Other deduction";
   return settlementLabel[r.entry_kind];
 }
+const isDeduction = (r: StatementRow) => r.entry_kind === "salary_deduction" || r.entry_kind === "other_deduction";
+
+const columns: Column<StatementRow>[] = [
+  ["Date", (r) => r.entry_date],
+  ["Entry", entryLabel],
+  ["Reference", (r) => r.ref_no],
+  ["Details", details],
+  ["Charge", (r) => (r.charge === null ? null : Number(r.charge))],
+  ["Paid, deducted or settled", (r) => (r.credit === null ? null : Number(r.credit))],
+  ["Balance", (r) => Number(r.balance)],
+];
 
 function details(r: StatementRow) {
   const money =
@@ -44,6 +59,7 @@ export function Statement() {
   const rows = statement.data ?? [];
   const closing = rows.length ? Number(rows[rows.length - 1].balance) : 0;
   const sum = (k: "charge" | "credit") => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+  const deducted = rows.filter(isDeduction).reduce((s, r) => s + Number(r.credit ?? 0), 0);
 
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm print:border-0 print:shadow-none">
@@ -85,6 +101,7 @@ export function Statement() {
               setPage(0);
             }}
           />
+          <ExportButton name={`Statement ${outlet ? nameOf(outlet) : ""} ${month}`} rows={rows} columns={columns} />
           <Button onClick={() => window.print()} disabled={!rows.length}>
             <Printer className="size-4" /> Print
           </Button>
@@ -95,11 +112,12 @@ export function Statement() {
         <QueryState query={statement} isEmpty={() => false} empty="">
           {() => (
             <>
-              <dl className="grid grid-cols-4 divide-x divide-stone-100 border-b border-stone-100 text-sm">
+              <dl className="grid grid-cols-5 divide-x divide-stone-100 border-b border-stone-100 text-sm">
                 {[
                   { label: "Opening balance", value: Number(rows[0]?.balance ?? 0), tone: "" },
                   { label: "Sales to account for", value: sum("charge"), tone: "" },
-                  { label: "Paid and settled", value: sum("credit"), tone: "" },
+                  { label: "Approved deductions", value: deducted, tone: "" },
+                  { label: "Paid and settled", value: sum("credit") - deducted, tone: "" },
                   { label: closing < -0.005 ? "We owe them" : "Still owed", value: Math.abs(closing), tone: closing > 0.005 ? "text-red-700" : "" },
                 ].map((x) => (
                   <div key={x.label} className="px-4 py-2">
@@ -116,7 +134,7 @@ export function Statement() {
                       <th className="px-3 py-2">Entry</th>
                       <th className="px-3 py-2">Details</th>
                       <th className="px-3 py-2 text-right">Charge</th>
-                      <th className="px-3 py-2 text-right">Paid / settled</th>
+                      <th className="px-3 py-2 text-right">Paid / deducted</th>
                       <th className="px-4 py-2 text-right">Balance</th>
                     </tr>
                   </thead>

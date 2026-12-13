@@ -4,7 +4,7 @@ import { peso } from "../lib/report";
 import { cached } from "../lib/cached";
 import { save, waiting, type Op } from "../lib/outbox";
 import { core } from "../lib/supabase";
-import { shortDate } from "../lib/time";
+import { clockTime, shortDate } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
 
 interface Delivery {
@@ -15,6 +15,9 @@ interface Delivery {
   from_name: string;
   to_name: string;
   plate_no: string | null;
+  /** When the driver said it was handed over, and any problem they reported. */
+  done_at: string | null;
+  driver_note: string | null;
   lines: { product_name: string; qty: number }[];
 }
 interface OpenReport {
@@ -45,12 +48,15 @@ export default function DriverCard({ refreshKey }: { refreshKey: number }) {
   const [day, setDay] = useState<Day | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState<Op[]>([]); // pickups saved offline, not sent yet
+  const [dropoffs, setDropoffs] = useState<string[]>([]); // deliveries confirmed offline, not sent yet
 
   const load = useCallback(async () => {
+    // Before the server read, which takes several seconds to give up without internet.
+    setQueued(await waiting("core.record_driver_collection"));
+    setDropoffs((await waiting("core.confirm_dropoff")).map((o) => o.args.p_dispatch_id as string));
     const { data, error } = await cached("driver-day", () => core().rpc("driver_day"));
     setError(error ? error.message : null);
     if (data) setDay(data as Day);
-    setQueued(await waiting("core.record_driver_collection"));
   }, []);
 
   useEffect(() => {
@@ -79,10 +85,20 @@ export default function DriverCard({ refreshKey }: { refreshKey: number }) {
                 {statusLabel[d.status]} · {d.ref_no} · {shortDate(d.planned_on)}
                 {d.plate_no ? ` · ${d.plate_no}` : ""}
               </Text>
+              {d.done_at ? (
+                <Text style={s.small}>
+                  You handed it over at {clockTime(d.done_at)}
+                  {d.driver_note ? `. Problem: ${d.driver_note}` : ""}
+                </Text>
+              ) : dropoffs.includes(d.id) ? (
+                <Text style={s.waiting}>Handed over · saved on this phone, waiting to send</Text>
+              ) : (
+                d.status !== "assigned" && <DropoffForm d={d} onDone={load} />
+              )}
             </View>
           ))
         )}
-        <Text style={s.small}>The store or kiosk counts the goods in when you arrive.</Text>
+        <Text style={s.small}>Tap Handed over when the goods are with the receiver. They still count them in on their side.</Text>
       </Card>
 
       <Card title="Money picked up">
@@ -105,6 +121,45 @@ export default function DriverCard({ refreshKey }: { refreshKey: number }) {
         ))}
       </Card>
     </>
+  );
+}
+
+/** The driver confirms the hand-over, with a problem if there was one. The receiver still counts the goods. */
+function DropoffForm({ d, onDone }: { d: Delivery; onDone: () => Promise<void> }) {
+  const [problem, setProblem] = useState<string | null>(null); // null = no problem to report
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirm() {
+    if (problem !== null && !problem.trim()) return setError("Say what was wrong, or tap No problem.");
+    setBusy(true);
+    setError(null);
+    const { error } = await save("core.confirm_dropoff", { p_dispatch_id: d.id, p_problem: problem?.trim() || null }, `Handed over ${d.ref_no}`);
+    setBusy(false);
+    if (error) return setError(error.message);
+    await onDone();
+  }
+
+  return (
+    <View style={[s.gap, { marginTop: 6 }]}>
+      {problem !== null && <Field label="What was wrong?" placeholder="e.g. 5 eggs cracked, 10 pieces missing" value={problem} onChangeText={setProblem} />}
+      {error && <ErrorText>{error}</ErrorText>}
+      <View style={s.actions}>
+        <View style={s.flex}>
+          <Button label="Handed over" variant="primary" busy={busy} onPress={() => void confirm()} />
+        </View>
+        <View style={s.flex}>
+          <Button
+            label={problem === null ? "Report problem" : "No problem"}
+            disabled={busy}
+            onPress={() => {
+              setProblem(problem === null ? "" : null);
+              setError(null);
+            }}
+          />
+        </View>
+      </View>
+    </View>
   );
 }
 

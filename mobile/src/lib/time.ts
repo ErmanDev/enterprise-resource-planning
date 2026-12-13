@@ -8,6 +8,9 @@ const inManila = (d: Date) => new Date(d.getTime() + MANILA_MS);
 /** Today's date in Manila as YYYY-MM-DD. */
 export const todayManila = (now = new Date()) => inManila(now).toISOString().slice(0, 10);
 
+/** The last `n` days in Manila, today first, as YYYY-MM-DD. */
+export const lastDays = (n: number, now = new Date()) => Array.from({ length: n }, (_, i) => todayManila(new Date(now.getTime() - i * 86_400_000)));
+
 /** "8:05 PM" in Manila time. */
 export function clockTime(iso: string | null): string {
   if (!iso) return "—";

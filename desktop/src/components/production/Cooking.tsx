@@ -5,7 +5,7 @@ import { Pager } from "../Pager";
 import { ErrorNote, QueryState } from "../ui";
 import { useAuth } from "../../lib/auth";
 import { formatDate, formatInt, todayIso } from "../../lib/format";
-import { COOKINGS_PAGE, pct, useCookings, useHarvestedBatches, useRecordCooking } from "../../lib/production";
+import { COOKINGS_PAGE, pct, useCookings, useRecordCooking, useUncookedBatches } from "../../lib/production";
 import { useLocations } from "../../lib/setup";
 
 /** Raw balut into the pot, cooked balut out; the difference is the cooking loss. */
@@ -88,7 +88,7 @@ function CookingForm({ onDone }: { onDone: (msg: string | null) => void }) {
   const locations = (useLocations().data ?? []).filter((l) => l.is_active && canFor("production.cook", l.branch_id));
   const from = locations.filter((l) => ["production", "cooking", "warehouse"].includes(l.kind));
   const areas = locations.filter((l) => l.kind === "cooking");
-  const batches = useHarvestedBatches().data ?? [];
+  const batches = useUncookedBatches().data ?? [];
   const record = useRecordCooking();
   const [fromId, setFromId] = useState("");
   const [locationId, setLocationId] = useState("");
@@ -99,11 +99,17 @@ function CookingForm({ onDone }: { onDone: (msg: string | null) => void }) {
   const [note, setNote] = useState("");
   const raw = Number(rawIn || 0);
   const out = Number(cookedOut || 0);
-  const tooMany = out > raw;
+  const batch = batches.find((b) => b.id === batchId);
+  const problem =
+    out > raw
+      ? "Cooked out can't be more than raw in."
+      : batch && raw > batch.uncooked
+        ? `${batch.ref_no} has only ${formatInt(batch.uncooked)} balut left to cook.`
+        : null;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (tooMany) return;
+    if (problem) return;
     const k = await record.mutateAsync({
       fromId: fromId || from[0]?.id,
       locationId: locationId || areas[0]?.id,
@@ -143,7 +149,7 @@ function CookingForm({ onDone }: { onDone: (msg: string | null) => void }) {
             <option value="">Not recorded</option>
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.ref_no}
+                {b.ref_no} ({formatInt(b.uncooked)} left to cook)
               </option>
             ))}
           </Select>
@@ -169,8 +175,8 @@ function CookingForm({ onDone }: { onDone: (msg: string | null) => void }) {
         <Input placeholder="e.g. Afternoon pot, firewood ran low" value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <p className="text-sm">
-        {tooMany ? (
-          <span className="text-red-700">Cooked out can&apos;t be more than raw in.</span>
+        {problem ? (
+          <span className="text-red-700">{problem}</span>
         ) : (
           <>
             Lost in cooking <span className="num font-semibold">{formatInt(raw - out)}</span>
@@ -180,7 +186,7 @@ function CookingForm({ onDone }: { onDone: (msg: string | null) => void }) {
       </p>
       {record.error && <ErrorNote error={record.error} />}
       <div className="flex gap-2">
-        <Button type="submit" variant="primary" disabled={tooMany || !from.length || !areas.length} busy={record.isPending}>
+        <Button type="submit" variant="primary" disabled={!!problem || !from.length || !areas.length} busy={record.isPending}>
           Save cooking
         </Button>
         <Button type="button" variant="ghost" onClick={() => onDone(null)}>

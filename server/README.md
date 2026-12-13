@@ -43,6 +43,7 @@ tests/
   branch_reports_smoke.sql        branch daily reports: stock, counter sales, cash counted (rolled back)
   branch_logistics_smoke.sql      branch performance; delivery assignments and dispatch (rolled back)
   offline_sync_smoke.sql          changes saved offline: applied once, allowed functions only, offline clock in/out (rolled back)
+  pilot_feedback_smoke.sql        management's pilot feedback: two-stage candling, CEO-only costs, vendor deductions, dispatch report, branch remittances, pricing (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -56,6 +57,11 @@ tests/
 | Restricted HR data: no direct table access, **every read logged** | `hr.get_employee_sensitive()`, `audit.sensitive_access_log` |
 | Every change recorded (sensitive values redacted) | `audit.activity_log` |
 | Readable IDs: EMP-0001, BR-0001, REQ-0001, DOC-0001 | `core.next_ref()` |
+| First candling sorts every egg loaded, final candling only the balut that was left: no egg is deducted twice | `core.first_candling()`, `core.final_candling()` |
+| Costs, purchase prices and profit are for the CEO only; give the role **Cost and profit viewer** to let someone else see them | `costing.view`, `profit.view`, `procurement.price` |
+| Final expected remittance = sales − approved salary − approved other deductions | `core.submit_deduction()`, `core.decide_deduction()`, `core.v_collections` |
+| The driver confirms the hand-over, the receiver counts the goods; only the count moves stock | `core.confirm_dropoff()`, `core.receive_delivery()` |
+| Suggested prices (cost + at least ₱4 raw, ₱7 cooked) never change the real prices | `core.pricing_inputs()` |
 | The CEO role can't be stripped or switched off from the app | `hr.protect_ceo_role()` |
 | Staff log in with their **EMP number**; HR hands over a one-time password | `functions/staff-login`, `hr.login_target()` |
 
@@ -113,6 +119,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/profit_s
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/budgets_equipment_smoke.sql    # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/equipment_reports_smoke.sql     # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages_smoke.sql              # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/pilot_feedback_smoke.sql        # after seed:demo
 ```
 
 ## Deploying to the cloud project

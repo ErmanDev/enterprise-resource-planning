@@ -1,4 +1,4 @@
-import { Boxes, Building2, Calculator, CalendarCheck, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
+import { Boxes, Building2, Calculator, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
 import { useEffect, useRef, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import logo from "../assets/logo.jpg";
@@ -56,6 +56,7 @@ export default function Layout() {
     { to: "/logistics", label: "Logistics", icon: Route, ready: true, visible: can("logistics.view") || can("logistics.dispatch") || can("stock.record") },
     { to: "/wholesale", label: "Wholesale", icon: HandCoins, ready: true, visible: canGlobally("wholesale.view") },
     { to: "/expenses", label: "Expenses", icon: Receipt, ready: true, visible: can("expense.record") || can("expense.view") || can("expense.approve") },
+    { to: "/performance", label: "Performance", icon: ChartNoAxesColumn, ready: true, visible: canGlobally("performance.view") },
     { to: "/costs", label: "Costs & profit", icon: Calculator, ready: true, visible: canGlobally("costing.view") },
     { to: "/equipment", label: "Equipment & supplies", icon: Wrench, ready: true, visible: can("asset.view") || can("asset.manage") },
     { to: "/communication", label: "Communication", icon: Megaphone, ready: true, visible: true },

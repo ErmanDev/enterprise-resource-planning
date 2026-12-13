@@ -2,6 +2,7 @@ import { Boxes, ClipboardCheck, Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
 import { CountForm, CountsList, DaySummary } from "../components/stock/Counts";
+import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
@@ -9,7 +10,7 @@ import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, timeAgo, todayIso } from "../lib/format";
 import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
-import { movementLabel, movesStock, STOCK_PAGE, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
+import { movementLabel, movesStock, STOCK_PAGE, allOnHand, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
 const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone", dispatch: "stone" } as const;
 
@@ -58,6 +59,19 @@ export default function Stock() {
             </option>
           ))}
         </Select>
+        {tab === "on-hand" && !busy && (
+          <ExportButton
+            name={`Stock on hand ${todayIso()}`}
+            rows={() => allOnHand(locationId)}
+            columns={[
+              ["Branch", (r) => r.branch_name],
+              ["Location", (r) => r.location_name],
+              ["Product", (r) => r.product_name],
+              ["Unit", (r) => r.unit],
+              ["On hand", (r) => r.qty],
+            ]}
+          />
+        )}
         {countable.length > 0 && !busy && (
           <Button onClick={() => setCounting(true)}>
             <ClipboardCheck className="size-4" /> Count stock

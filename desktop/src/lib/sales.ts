@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 import { formatPeso } from "./format";
@@ -111,6 +112,13 @@ export const useSales = (day: string, locationId: string, page: number, receipt 
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as SaleRow[], total: res.count ?? 0 };
     },
+  });
+
+/** Every sale of the day, for exporting. */
+export const allSales = (day: string, locationId: string) =>
+  fetchAll<SaleRow>((from, to) => {
+    const q = core().from("v_sales").select("*").eq("sold_on", day);
+    return (locationId ? q.eq("location_id", locationId) : q).order("sold_at").order("ref_no").range(from, to);
   });
 
 /** The day's totals across every sale shown by the filter, not just the page. */

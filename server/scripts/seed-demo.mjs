@@ -17,20 +17,31 @@ import { fileURLToPath } from "node:url";
 
 const serverDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-// ---- connection (local stack only) -----------------------------------
-const statusText = execSync("npx supabase status -o env", { cwd: serverDir, encoding: "utf8" });
-const env = Object.fromEntries(
-  statusText
-    .split(/\r?\n/)
-    .map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/))
-    .filter(Boolean)
-    .map((m) => [m[1], m[2]]),
-);
-const url = env.API_URL;
-const serviceKey = env.SECRET_KEY || env.SERVICE_ROLE_KEY;
-const anonKey = env.PUBLISHABLE_KEY || env.ANON_KEY;
-if (!url || !serviceKey || !anonKey) throw new Error("Could not read local Supabase keys. Is `npx supabase start` running?");
-if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(url)) throw new Error(`Refusing to seed a non-local database: ${url}`);
+// ---- connection (local stack; the hosted project only when asked explicitly) ----
+// Hosted, for a test run on an EMPTY project (wipe it again afterwards):
+//   SEED_HOSTED=yes node --env-file=.env.production.local scripts/seed-demo.mjs
+const hosted = process.env.SEED_HOSTED === "yes";
+let url, serviceKey, anonKey;
+if (hosted) {
+  url = process.env.SUPABASE_URL;
+  serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  anonKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !serviceKey || !anonKey) throw new Error("Set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_PUBLISHABLE_KEY (.env.production.local).");
+} else {
+  const statusText = execSync("npx supabase status -o env", { cwd: serverDir, encoding: "utf8" });
+  const env = Object.fromEntries(
+    statusText
+      .split(/\r?\n/)
+      .map((l) => l.match(/^([A-Z_]+)="?(.*?)"?$/))
+      .filter(Boolean)
+      .map((m) => [m[1], m[2]]),
+  );
+  url = env.API_URL;
+  serviceKey = env.SECRET_KEY || env.SERVICE_ROLE_KEY;
+  anonKey = env.PUBLISHABLE_KEY || env.ANON_KEY;
+  if (!url || !serviceKey || !anonKey) throw new Error("Could not read local Supabase keys. Is `npx supabase start` running?");
+  if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(url)) throw new Error(`Refusing to seed a non-local database: ${url}`);
+}
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(url, serviceKey, noSession);
@@ -554,7 +565,13 @@ must(
   }),
   "kiosk collection",
 );
-console.log("✓ Collection: ₱580 received from the Kalilangan kiosk (₱64 short)");
+must(
+  await attendant.schema("core").rpc("submit_deduction", {
+    p_location_id: loc["Kalilangan public market kiosk"], p_day: manilaDay(0), p_category: "other", p_amount: 50, p_description: "Ice and vinegar for the kiosk",
+  }),
+  "deduction",
+);
+console.log("✓ Collection: ₱580 received from the Kalilangan kiosk (₱64 short); a ₱50 deduction waits for approval");
 
 // ---- 18. Counter sales at the Valencia store (rung up by the branch manager) -------
 const sale = async (lines, cash, gcash) =>
@@ -578,12 +595,13 @@ must(
 );
 console.log("✓ Sales: 3 counter sales at the Valencia store (₱164), 1 spoiled penoy returned (₱18 back by GCash)");
 
-// ---- 19. Supplier prices and egg deliveries ----------------------------------------
-// Prices start today (they can't be back-dated), so yesterday's delivery has its price typed in.
+// ---- 19. Supplier prices (CEO only) and egg deliveries -----------------------------
+// The warehouse records eggs, never prices. Prices start today (they can't be back-dated),
+// so the CEO fills in what yesterday's delivery cost.
 const sup = Object.fromEntries(must(await admin.schema("core").from("suppliers").select("id, name"), "suppliers").map((r) => [r.name, r.id]));
 const price = async (supplier, product, amount) =>
   must(
-    await procurement.schema("core").rpc("set_supplier_price", {
+    await ceo.schema("core").rpc("set_supplier_price", {
       p_supplier_id: sup[supplier], p_product_id: prd[product], p_price: amount, p_effective_from: manilaDay(0), p_note: "Agreed price",
     }),
     `price ${supplier}`,
@@ -595,12 +613,13 @@ const delivery = async (supplier, offset, lines, note = null) =>
   must(
     await warehouse.schema("core").rpc("record_delivery", {
       p_supplier_id: sup[supplier], p_location_id: loc["Main warehouse"], p_received_on: manilaDay(offset),
-      p_lines: lines.map(([name, delivered, broken, unit_cost]) => ({ product_id: prd[name], delivered, broken, ...(unit_cost ? { unit_cost } : {}) })),
+      p_lines: lines.map(([name, delivered, broken]) => ({ product_id: prd[name], delivered, broken })),
       p_note: note,
     }),
     `delivery ${supplier}`,
   );
-await delivery("Pangantucan Egg Traders", -1, [["Fresh duck egg", 300, 5, 8.5]]);
+const pangantucan = await delivery("Pangantucan Egg Traders", -1, [["Fresh duck egg", 300, 5]]);
+must(await ceo.schema("core").rpc("set_delivery_cost", { p_delivery_id: pangantucan.id, p_product_id: prd["Fresh duck egg"], p_unit_cost: 8.5 }), "delivery cost");
 await delivery("Dalisay Duck Farm", 0, [["Fresh duck egg", 500, 12], ["Raw balut", 100, 0]], "Two trays cracked");
 await delivery("Sumilao Duck Raisers Association", 0, [["Fresh duck egg", 240, 18]], "Loose packing, many cracked");
 console.log("✓ Procurement: 3 agreed prices, 3 deliveries (35 eggs broken on arrival)");
@@ -628,25 +647,25 @@ const firstBatch = await loadBatch("Incubator 1", "Dalisay Duck Farm", 1000, -7,
 await loadBatch("Incubator 2", "Sumilao Duck Raisers Association", 400, -2);
 await loadBatch("Incubator 1", "Dalisay Duck Farm", 300, 0);
 must(
-  await prodStaff.schema("core").rpc("record_candling", {
-    p_batch_id: firstBatch.id, p_candled_on: manilaDay(0), p_infertile: 85, p_dead: 12, p_note: "Clear eggs set aside for penoy",
+  await prodStaff.schema("core").rpc("first_candling", {
+    p_batch_id: firstBatch.id, p_candled_on: manilaDay(0), p_balut: 903, p_penoy: 85, p_rejected: 12, p_location_id: loc["Production area"], p_note: "Clear eggs set aside for penoy",
   }),
-  "candling",
+  "first candling",
 );
-console.log("✓ Incubation: 2 incubators, 3 batches (1,700 eggs), first batch candled on day 7 (85 infertile, 12 dead)");
-// One batch already harvested so costs and profit have something to go on.
+console.log("✓ Incubation: 2 incubators, 3 batches (1,700 eggs), first candling on day 7: 903 balut, 85 penoy, 12 rejected (90.3% recovery)");
+// One batch already through its final candling so costs and profit have something to go on.
 const doneBatch = await loadBatch("Incubator 2", "Sumilao Duck Raisers Association", 500, -7, "Early test batch");
-must(await prodStaff.schema("core").rpc("record_candling", { p_batch_id: doneBatch.id, p_candled_on: manilaDay(-1), p_infertile: 40, p_dead: 10, p_note: null }), "candling 4");
+must(await prodStaff.schema("core").rpc("first_candling", { p_batch_id: doneBatch.id, p_candled_on: manilaDay(-1), p_balut: 450, p_penoy: 40, p_rejected: 10, p_location_id: loc["Production area"], p_note: null }), "candling 4");
 must(
-  await prodStaff.schema("core").rpc("harvest_batch", {
-    p_batch_id: doneBatch.id, p_harvested_on: manilaDay(0), p_balut: 430, p_penoy: 40, p_location_id: loc["Production area"], p_note: "Early test batch",
+  await prodStaff.schema("core").rpc("final_candling", {
+    p_batch_id: doneBatch.id, p_candled_on: manilaDay(0), p_balut: 430, p_penoy: 0, p_rejected: 20, p_location_id: loc["Production area"], p_note: "Early test batch",
   }),
-  "harvest 4",
+  "final candling 4",
 );
-console.log("✓ BAT-0004 (500 Sumilao eggs) harvested: 430 raw balut + 40 penoy into the production area");
+console.log("✓ BAT-0004 (500 Sumilao eggs) final candling: 430 raw balut + 40 penoy in the production area");
 
 // ---- 21. Cooking (cooking staff) and a closed day at the Valencia store ---------------
-// No batch is old enough to harvest yet (day 17); try that from the app on BAT-0001.
+// BAT-0001 waits for its final candling; try that from the app.
 const cookStaff = await signedIn(loginFor("cooking_staff"));
 must(
   await cookStaff.schema("core").rpc("record_cooking", {
@@ -709,7 +728,7 @@ must(
 await wholesaleOrder("Maramag Market Resellers", 1, 60, 0);
 console.log("✓ Wholesale: Malaybalay Balut Traders got 120 raw balut (₱1,620, ₱600 paid, rest due in 15 days); Maramag orders 60 for tomorrow");
 
-// ---- 24. Cost rates (finance supervisor) ------------------------------------------
+// ---- 24. Cost rates (CEO only) -----------------------------------------------------
 const finSup = await signedIn(loginFor("finance_supervisor"));
 for (const [code, amount, note] of [
   ["incubation_per_egg", 0.8, "Power, water and labour"],
@@ -717,7 +736,7 @@ for (const [code, amount, note] of [
   ["delivery_per_unit", 0.3, "Fuel and driver time"],
   ["cooking_per_piece", 0.4, "Firewood, vinegar and labour"],
 ]) {
-  must(await finSup.schema("core").rpc("set_cost_rate", { p_code: code, p_amount: amount, p_effective_from: manilaDay(0), p_note: note }), `rate ${code}`);
+  must(await ceo.schema("core").rpc("set_cost_rate", { p_code: code, p_amount: amount, p_effective_from: manilaDay(0), p_note: note }), `rate ${code}`);
 }
 console.log("✓ Costing: incubation ₱0.80 and overhead ₱0.50 per egg, delivery ₱0.30 per unit, cooking ₱0.40 per piece");
 
@@ -843,7 +862,7 @@ console.log("✓ Concerns: late eggs (Valencia, being looked at), free vinegar (
 
 // ---- credentials ---------------------------------------------------------------
 writeFileSync(
-  join(serverDir, "demo-credentials.md"),
+  join(serverDir, hosted ? "demo-credentials.hosted.md" : "demo-credentials.md"),
   [
     "# Demo logins (local only)",
     "",
@@ -861,4 +880,4 @@ writeFileSync(
     "",
   ].join("\n"),
 );
-console.log("\nDone. Logins written to server/demo-credentials.md");
+console.log(`\nDone. Logins written to server/${hosted ? "demo-credentials.hosted.md" : "demo-credentials.md"}`);

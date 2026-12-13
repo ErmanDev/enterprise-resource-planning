@@ -80,6 +80,11 @@ do $$
 declare r record;
 begin
   perform core.decide_expense((select id from core.expenses where description = 'Firewood for the cooking pot'), true);
+end $$;
+select set_config('request.jwt.claims', json_build_object('sub', :'ceo', 'role', 'authenticated')::text, false);
+do $$
+declare r record;
+begin
   select * into r from core.branch_profit(pg_temp.today() - 30, pg_temp.today()) where name = 'Valencia';
   if (r.expenses, r.profit) is distinct from (450.00, 146 - 80.68 - 61.43 - 450) then
     raise exception 'FAIL: Valencia''s ₱450 firewood comes off its profit; got %', r;
@@ -95,11 +100,9 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'prodsup', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if exists (select 1 from core.branch_profit(pg_temp.today() - 30, pg_temp.today())) or exists (select 1 from core.product_profit(pg_temp.today() - 30, pg_temp.today())) then
-    raise exception 'FAIL: the production supervisor sees costs but not profit';
-  end if;
-  if not exists (select 1 from core.unit_costs(pg_temp.today()) where unit_cost is not null) then
-    raise exception 'FAIL: the production supervisor sees unit costs';
+  if exists (select 1 from core.branch_profit(pg_temp.today() - 30, pg_temp.today())) or exists (select 1 from core.product_profit(pg_temp.today() - 30, pg_temp.today()))
+     or exists (select 1 from core.unit_costs(pg_temp.today()) where unit_cost is not null) then
+    raise exception 'FAIL: the production supervisor sees no costs or profit';
   end if;
 end $$;
 reset role;

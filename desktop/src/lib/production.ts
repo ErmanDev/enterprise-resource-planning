@@ -1,4 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "./export";
 import { core } from "./supabase";
 
 export interface IncubatorRow {
@@ -12,7 +13,10 @@ export interface IncubatorRow {
 }
 
 export interface CandlingResult {
+  /** "check" = recorded before first and final candling were kept apart. */
+  stage: "first" | "final" | "check";
   candled_on: string;
+  balut: number | null;
   day: number;
   infertile: number;
   dead: number;
@@ -45,6 +49,17 @@ export interface BatchRow {
   penoy: number | null;
   rejects: number | null;
   recovery: number | null;
+  first_on: string | null;
+  first_balut: number | null;
+  first_penoy: number | null;
+  first_rejected: number | null;
+  first_by: string | null;
+  first_recovery: number | null;
+  left_after_first: number | null;
+  lost_since_first: number | null;
+  final_by: string | null;
+  cooked: number | null;
+  uncooked: number | null;
 }
 
 export interface CookingRow {
@@ -61,14 +76,22 @@ export interface CookingRow {
   cooked_by: string | null;
 }
 
+export type RecoveryBy = "supplier" | "date" | "person";
+export const recoveryByLabel: Record<RecoveryBy, string> = { supplier: "Supplier", date: "Loading date", person: "Candled by" };
+
+/** One supplier, loading date or employee. First figures count batches candled once; final ones, finished batches. */
 export interface RecoveryRow {
-  supplier_id: string;
-  supplier_name: string;
+  label: string;
   batches: number;
   eggs: number;
-  balut: number;
+  first_eggs: number;
+  first_balut: number;
+  first_penoy: number;
+  first_rejected: number;
+  final_eggs: number;
+  final_balut: number;
   penoy: number;
-  rejects: number;
+  rejected: number;
 }
 
 export const BATCHES_PAGE = 8;
@@ -90,21 +113,24 @@ export const useIncubators = () =>
     queryFn: async () => check<IncubatorRow[]>(await core().from("v_incubators").select("*").order("is_active", { ascending: false }).order("name")),
   });
 
-export const useBatches = (page: number) =>
+const batchQuery = (supplierId: string) => {
+  const q = core().from("v_batches").select("*", { count: "exact" });
+  return (supplierId ? q.eq("supplier_id", supplierId) : q).order("loaded_on", { ascending: false }).order("ref_no", { ascending: false });
+};
+
+/** Newest first; "" = every supplier. */
+export const useBatches = (supplierId: string, page: number) =>
   useQuery({
-    queryKey: ["production", "batches", page],
+    queryKey: ["production", "batches", supplierId, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await core()
-        .from("v_batches")
-        .select("*", { count: "exact" })
-        .order("loaded_on", { ascending: false })
-        .order("ref_no", { ascending: false })
-        .range(page * BATCHES_PAGE, page * BATCHES_PAGE + BATCHES_PAGE - 1);
+      const res = await batchQuery(supplierId).range(page * BATCHES_PAGE, page * BATCHES_PAGE + BATCHES_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BatchRow[], total: res.count ?? 0 };
     },
   });
+
+export const allBatches = (supplierId: string) => fetchAll<BatchRow>((from, to) => batchQuery(supplierId).range(from, to));
 
 function useProductionMutation<A, R>(fn: (a: A) => Promise<R>) {
   const qc = useQueryClient();
@@ -132,9 +158,31 @@ export const useLoadBatch = () =>
     ),
   );
 
-export const useRecordCandling = () =>
-  useProductionMutation(async (v: { batchId: string; day: string; infertile: number; dead: number; note: string | null }) =>
-    check(await core().rpc("record_candling", { p_batch_id: v.batchId, p_candled_on: v.day, p_infertile: v.infertile, p_dead: v.dead, p_note: v.note })),
+export interface CandlingInput {
+  batchId: string;
+  stage: "first" | "final";
+  day: string;
+  balut: number;
+  penoy: number;
+  rejected: number;
+  locationId: string | null;
+  note: string | null;
+}
+
+/** First candling sorts every egg loaded; final candling sorts only the balut the first one left. */
+export const useCandle = () =>
+  useProductionMutation(async (v: CandlingInput) =>
+    check(
+      await core().rpc(v.stage === "first" ? "first_candling" : "final_candling", {
+        p_batch_id: v.batchId,
+        p_candled_on: v.day,
+        p_balut: v.balut,
+        p_penoy: v.penoy,
+        p_rejected: v.rejected,
+        p_location_id: v.locationId,
+        p_note: v.note,
+      }),
+    ),
   );
 
 export const useAddIncubator = () =>
@@ -144,20 +192,6 @@ export const useAddIncubator = () =>
 
 export const useSetIncubatorActive = () =>
   useProductionMutation(async (v: { id: string; active: boolean }) => check(await core().from("incubators").update({ is_active: v.active }).eq("id", v.id)));
-
-export const useHarvest = () =>
-  useProductionMutation(async (v: { batchId: string; day: string; balut: number; penoy: number; locationId: string; note: string | null }) =>
-    check<{ rejects: number }>(
-      await core().rpc("harvest_batch", {
-        p_batch_id: v.batchId,
-        p_harvested_on: v.day,
-        p_balut: v.balut,
-        p_penoy: v.penoy,
-        p_location_id: v.locationId,
-        p_note: v.note,
-      }),
-    ),
-  );
 
 export const COOKINGS_PAGE = 10;
 
@@ -177,13 +211,13 @@ export const useCookings = (page: number) =>
     },
   });
 
-/** Harvested batches to name on a cooking (the latest 20 is plenty for a pick list). */
-export const useHarvestedBatches = () =>
+/** Finished batches that still have balut to cook (the latest 40 is plenty for a pick list). */
+export const useUncookedBatches = () =>
   useQuery({
-    queryKey: ["production", "harvested"],
+    queryKey: ["production", "uncooked"],
     queryFn: async () =>
-      check<{ id: string; ref_no: string }[]>(
-        await core().from("v_batches").select("id, ref_no").not("harvested_on", "is", null).order("harvested_on", { ascending: false }).order("ref_no", { ascending: false }).limit(20),
+      check<{ id: string; ref_no: string; uncooked: number }[]>(
+        await core().from("v_batches").select("id, ref_no, uncooked").gt("uncooked", 0).order("harvested_on", { ascending: false }).order("ref_no", { ascending: false }).limit(40),
       ),
   });
 
@@ -202,14 +236,14 @@ export const useRecordCooking = () =>
     ),
   );
 
-export const useRecovery = (from: string, to: string) =>
+export const useRecovery = (from: string, to: string, by: RecoveryBy) =>
   useQuery({
-    queryKey: ["production", "recovery", from, to],
+    queryKey: ["production", "recovery", from, to, by],
     queryFn: async () => {
       const [rec, cook] = await Promise.all([
-        core().rpc("recovery_by_supplier", { p_from: from, p_to: to }),
+        core().rpc("candling_recovery", { p_from: from, p_to: to, p_by: by }),
         core().rpc("cooking_totals", { p_from: from, p_to: to }).single(),
       ]);
-      return { suppliers: check<RecoveryRow[]>(rec), cooking: check(cook) as { cookings: number; raw_in: number; cooked_out: number; losses: number } };
+      return { rows: check<RecoveryRow[]>(rec), cooking: check(cook) as { cookings: number; raw_in: number; cooked_out: number; losses: number } };
     },
   });

@@ -70,6 +70,15 @@ do $$ begin
   if exists (select 1 from core.v_dispatches where can_receive) then
     raise exception 'FAIL: the driver is never offered Receive';
   end if;
+  -- The driver says it was handed over, with what went wrong; stock doesn't move
+  perform core.confirm_dropoff(current_setting('test.dsp1')::uuid, ' Two cracked ');
+  if (select (status::text, driver_done_at is not null, driver_note) from core.v_dispatches where id = current_setting('test.dsp1')::uuid)
+     is distinct from ('dispatched'::text, true, 'Two cracked'::text) then
+    raise exception 'FAIL: the driver''s confirmation is kept and the delivery still waits for the receiver';
+  end if;
+  if not pg_temp.refused(format('select core.confirm_dropoff(%L)', current_setting('test.dsp1'))) then
+    raise exception 'FAIL: a driver confirms a delivery once';
+  end if;
   if not exists (select 1 from core.vehicles) then
     raise exception 'FAIL: drivers see the vehicles';
   end if;
@@ -83,6 +92,9 @@ set role authenticated;
 do $$ begin
   if not pg_temp.refused(format('select core.receive_delivery(%L, pg_temp.got(40))', current_setting('test.dsp1'))) then
     raise exception 'FAIL: the Valencia manager doesn''t receive at Kalilangan';
+  end if;
+  if not pg_temp.refused(format('select core.confirm_dropoff(%L)', current_setting('test.dsp1'))) then
+    raise exception 'FAIL: only the driver confirms the hand-over';
   end if;
 end $$;
 reset role;

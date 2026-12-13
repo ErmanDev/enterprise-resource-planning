@@ -83,6 +83,8 @@ export interface ActivityRow {
   changed_columns: string[] | null;
   actor_employee_id: string | null;
   actor_name: string;
+  /** The roles the person held at that moment. */
+  actor_roles: string | null;
 }
 
 export interface AccountWithoutLogin {

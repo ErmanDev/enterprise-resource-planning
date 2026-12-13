@@ -1,74 +1,151 @@
 import { useState } from "react";
-import { Input } from "../form";
+import type { Column } from "../../lib/export";
+import { formatDate, formatInt, monthRange, todayIso } from "../../lib/format";
+import { pct, recoveryByLabel, useRecovery, type RecoveryBy, type RecoveryRow } from "../../lib/production";
+import { ExportButton } from "../ExportButton";
+import { Input, Select } from "../form";
+import { Pager } from "../Pager";
 import { QueryState } from "../ui";
-import { formatInt, monthRange, todayIso } from "../../lib/format";
-import { pct, useRecovery } from "../../lib/production";
 
-/** A month of harvests per supplier, and the month's cooking losses. One row per supplier, so no paging. */
+const PAGE = 8;
+const rate = (part: number, whole: number) => (whole ? Number(((part / whole) * 100).toFixed(1)) : null);
+
+/** Recovery of the batches loaded in a month, by supplier, loading date or the person who candled. */
 export function Recovery() {
   const [month, setMonth] = useState(todayIso().slice(0, 7));
+  const [by, setBy] = useState<RecoveryBy>("supplier");
+  const [page, setPage] = useState(0);
   const { from, to } = monthRange(month);
-  const q = useRecovery(from, to);
+  const q = useRecovery(from, to, by);
+  const columns: Column<RecoveryRow>[] = [
+    [recoveryByLabel[by], (r) => r.label],
+    ["Batches", (r) => r.batches],
+    ["Eggs loaded", (r) => r.eggs],
+    ["First candling: eggs", (r) => r.first_eggs],
+    ["First candling: balut", (r) => r.first_balut],
+    ["First candling: penoy", (r) => r.first_penoy],
+    ["First candling: damaged", (r) => r.first_rejected],
+    ["First recovery %", (r) => rate(r.first_balut, r.first_eggs)],
+    ["Finished batches: eggs loaded", (r) => r.final_eggs],
+    ["Final balut", (r) => r.final_balut],
+    ["Total penoy", (r) => r.penoy],
+    ["Total damaged", (r) => r.rejected],
+    ["Final balut recovery %", (r) => rate(r.final_balut, r.final_eggs)],
+  ];
 
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex items-center gap-3 border-b border-stone-100 px-4 py-2">
-        <p className="flex-1 text-xs text-stone-500">By harvest date. Recovery = (balut + penoy) ÷ eggs loaded. Rejects = dead at candling, unusable infertile, bad at harvest.</p>
-        <Input aria-label="Month" type="month" max={todayIso().slice(0, 7)} className="w-auto!" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+      <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <p className="flex-1 text-xs text-stone-500">Batches loaded this month. Recovery = balut ÷ eggs loaded. Final figures count finished batches only.</p>
+        <Select
+          aria-label="Compare by"
+          className="w-auto!"
+          value={by}
+          onChange={(e) => {
+            setBy(e.target.value as RecoveryBy);
+            setPage(0);
+          }}
+        >
+          {(Object.keys(recoveryByLabel) as RecoveryBy[]).map((k) => (
+            <option key={k} value={k}>
+              {recoveryByLabel[k]}
+            </option>
+          ))}
+        </Select>
+        <Input
+          aria-label="Month"
+          type="month"
+          max={todayIso().slice(0, 7)}
+          className="w-auto!"
+          value={month}
+          onChange={(e) => {
+            if (!e.target.value) return;
+            setMonth(e.target.value);
+            setPage(0);
+          }}
+        />
+        <ExportButton name={`Recovery by ${by} ${month}`} rows={q.data?.rows ?? []} columns={columns} />
       </header>
-      <QueryState query={q} isEmpty={(d) => d.suppliers.length === 0 && d.cooking.cookings === 0} empty="No harvests or cooking this month.">
-        {({ suppliers, cooking }) => {
-          const all = suppliers.reduce((t, r) => ({ eggs: t.eggs + r.eggs, good: t.good + r.balut + r.penoy }), { eggs: 0, good: 0 });
+      <QueryState query={q} isEmpty={(d) => d.rows.length === 0 && d.cooking.cookings === 0} empty="No batches or cooking this month.">
+        {({ rows, cooking }) => {
+          const sum = (k: keyof Omit<RecoveryRow, "label">) => rows.reduce((t, r) => t + r[k], 0);
+          const sorted = by === "date" ? rows : [...rows].sort((a, b) => b.first_balut / (b.first_eggs || 1) - a.first_balut / (a.first_eggs || 1));
           return (
             <>
-              <div className="grid grid-cols-3 gap-3 border-b border-stone-100 p-4 text-sm">
-                <p>
-                  <span className="block text-xs text-stone-500">Recovery, all suppliers</span>
-                  <span className="num text-xl font-semibold">{pct(all.good, all.eggs)}</span>
-                </p>
-                <p>
-                  <span className="block text-xs text-stone-500">Cooked ({formatInt(cooking.cookings)} cookings)</span>
-                  <span className="num text-xl font-semibold">{formatInt(cooking.cooked_out)}</span>
-                  <span className="text-stone-500"> of {formatInt(cooking.raw_in)} raw</span>
-                </p>
-                <p>
-                  <span className="block text-xs text-stone-500">Cooking losses</span>
-                  <span className="num text-xl font-semibold">{formatInt(cooking.losses)}</span>
-                  <span className="text-stone-500"> ({pct(cooking.losses, cooking.raw_in)})</span>
-                </p>
-              </div>
-              <table className="w-full text-sm">
-                <thead className="text-xs text-stone-500">
-                  <tr className="border-b border-stone-200">
-                    <th className="px-4 py-2 text-left">Supplier</th>
-                    <th className="px-3 py-2 text-right">Batches</th>
-                    <th className="px-3 py-2 text-right">Eggs loaded</th>
-                    <th className="px-3 py-2 text-right">Balut</th>
-                    <th className="px-3 py-2 text-right">Penoy</th>
-                    <th className="px-3 py-2 text-right">Rejects</th>
-                    <th className="px-4 py-2 text-right">Recovery</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {[...suppliers]
-                    .sort((a, b) => (b.balut + b.penoy) / b.eggs - (a.balut + a.penoy) / a.eggs)
-                    .map((r) => (
-                      <tr key={r.supplier_id}>
-                        <td className="px-4 py-2">{r.supplier_name}</td>
+              <dl className="grid grid-cols-4 gap-3 border-b border-stone-100 p-4 text-sm">
+                <Figure
+                  label="First candling recovery"
+                  value={pct(sum("first_balut"), sum("first_eggs"))}
+                  note={`${formatInt(sum("first_balut"))} balut of ${formatInt(sum("first_eggs"))} eggs`}
+                />
+                <Figure
+                  label="Final balut recovery"
+                  value={pct(sum("final_balut"), sum("final_eggs"))}
+                  note={`${formatInt(sum("final_balut"))} balut of ${formatInt(sum("final_eggs"))} eggs`}
+                />
+                <Figure label="Cooked balut" value={formatInt(cooking.cooked_out)} note={`from ${formatInt(cooking.raw_in)} raw, ${formatInt(cooking.cookings)} ${cooking.cookings === 1 ? "cooking" : "cookings"}`} />
+                <Figure label="Cooking losses" value={formatInt(cooking.losses)} note={pct(cooking.losses, cooking.raw_in)} />
+              </dl>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[960px] text-sm">
+                  <thead className="text-xs text-stone-500">
+                    <tr>
+                      <th colSpan={3} />
+                      <th colSpan={4} className="border-l border-stone-100 px-3 pt-2 text-center font-medium">
+                        First candling
+                      </th>
+                      <th colSpan={4} className="border-l border-stone-100 px-3 pt-2 text-center font-medium">
+                        After final candling
+                      </th>
+                    </tr>
+                    <tr className="border-b border-stone-200">
+                      <th className="px-4 py-2 text-left">{recoveryByLabel[by]}</th>
+                      <th className="px-3 py-2 text-right">Batches</th>
+                      <th className="px-3 py-2 text-right">Eggs loaded</th>
+                      <th className="border-l border-stone-100 px-3 py-2 text-right">Balut</th>
+                      <th className="px-3 py-2 text-right">Penoy</th>
+                      <th className="px-3 py-2 text-right">Damaged</th>
+                      <th className="px-3 py-2 text-right">Recovery</th>
+                      <th className="border-l border-stone-100 px-3 py-2 text-right">Balut</th>
+                      <th className="px-3 py-2 text-right">Penoy</th>
+                      <th className="px-3 py-2 text-right">Damaged</th>
+                      <th className="px-4 py-2 text-right">Recovery</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {sorted.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
+                      <tr key={r.label}>
+                        <td className="px-4 py-2">{by === "date" ? formatDate(r.label) : r.label}</td>
                         <td className="num px-3 py-2 text-right">{formatInt(r.batches)}</td>
                         <td className="num px-3 py-2 text-right">{formatInt(r.eggs)}</td>
-                        <td className="num px-3 py-2 text-right">{formatInt(r.balut)}</td>
+                        <td className="num border-l border-stone-100 px-3 py-2 text-right">{formatInt(r.first_balut)}</td>
+                        <td className="num px-3 py-2 text-right">{formatInt(r.first_penoy)}</td>
+                        <td className="num px-3 py-2 text-right">{formatInt(r.first_rejected)}</td>
+                        <td className="num px-3 py-2 text-right font-medium">{pct(r.first_balut, r.first_eggs)}</td>
+                        <td className="num border-l border-stone-100 px-3 py-2 text-right">{formatInt(r.final_balut)}</td>
                         <td className="num px-3 py-2 text-right">{formatInt(r.penoy)}</td>
-                        <td className="num px-3 py-2 text-right">{formatInt(r.rejects)}</td>
-                        <td className="num px-4 py-2 text-right font-medium">{pct(r.balut + r.penoy, r.eggs)}</td>
+                        <td className="num px-3 py-2 text-right">{formatInt(r.rejected)}</td>
+                        <td className="num px-4 py-2 text-right font-medium">{pct(r.final_balut, r.final_eggs)}</td>
                       </tr>
                     ))}
-                </tbody>
-              </table>
+                  </tbody>
+                </table>
+                <Pager page={page} total={rows.length} size={PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+              </div>
             </>
           );
         }}
       </QueryState>
     </section>
+  );
+}
+
+function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-stone-500">{label}</dt>
+      <dd className="num text-xl font-semibold">{value}</dd>
+      <dd className="num text-xs text-stone-500">{note}</dd>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { TodayRow } from "./attendance";
+import { fetchAll } from "./export";
 import { core, hr } from "./supabase";
 import { save } from "./outbox";
 
@@ -37,21 +38,23 @@ export interface BranchReportRow {
 
 export const BRANCH_REPORTS_PAGE = 8;
 
+const reportQuery = (locationId: string) => {
+  const q = core().from("v_branch_reports").select("*", { count: "exact" });
+  return (locationId ? q.eq("location_id", locationId) : q).order("report_date", { ascending: false }).order("ref_no", { ascending: false });
+};
+
 export const useBranchReports = (locationId: string, page: number) =>
   useQuery({
     queryKey: ["branch", "reports", locationId, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      let q = core().from("v_branch_reports").select("*", { count: "exact" });
-      if (locationId) q = q.eq("location_id", locationId);
-      const res = await q
-        .order("report_date", { ascending: false })
-        .order("ref_no", { ascending: false })
-        .range(page * BRANCH_REPORTS_PAGE, page * BRANCH_REPORTS_PAGE + BRANCH_REPORTS_PAGE - 1);
+      const res = await reportQuery(locationId).range(page * BRANCH_REPORTS_PAGE, page * BRANCH_REPORTS_PAGE + BRANCH_REPORTS_PAGE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BranchReportRow[], total: res.count ?? 0 };
     },
   });
+
+export const allBranchReports = (locationId: string) => fetchAll<BranchReportRow>((from, to) => reportQuery(locationId).range(from, to));
 
 export const useSubmitBranchReport = () => {
   const qc = useQueryClient();

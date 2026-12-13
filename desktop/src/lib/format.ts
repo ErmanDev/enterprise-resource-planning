@@ -39,6 +39,16 @@ const tableLabel: Record<string, string> = {
   tasks: "task",
   task_updates: "task update",
   attendance: "attendance",
+  vendor_deductions: "vendor deduction",
+  vendor_report_lines: "vendor report line",
+  branch_remittances: "branch remittance",
+  candlings: "candling",
+  harvests: "final candling",
+  incubation_batches: "egg batch",
+  deliveries: "egg delivery",
+  delivery_lines: "egg delivery line",
+  dispatches: "dispatch",
+  cost_rates: "cost rate",
 };
 
 const actionVerb: Record<string, string> = {

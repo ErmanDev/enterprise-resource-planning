@@ -7,6 +7,7 @@
 \set ON_ERROR_STOP on
 begin;
 
+select id as ceo    from auth.users where email = 'ceo@demo.local' \gset
 select id as finsup from auth.users where email = 'finance.supervisor@demo.local' \gset
 select id as fin    from auth.users where email = 'finance.staff@demo.local' \gset
 select id as prod   from auth.users where email = 'production.staff@demo.local' \gset
@@ -29,8 +30,8 @@ $$;
 create function pg_temp.today() returns date language sql as $$ select (core.manila_now())::date $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
--- 1. Finance supervisor sets the rates
-select set_config('request.jwt.claims', json_build_object('sub', :'finsup', 'role', 'authenticated')::text, false);
+-- 1. The CEO sets the rates
+select set_config('request.jwt.claims', json_build_object('sub', :'ceo', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$
 declare
@@ -80,13 +81,13 @@ begin
 end $$;
 reset role;
 
--- 3. Harvest BAT-0001: 880 balut + 80 penoy (40 lost)
+-- 3. Final candling of BAT-0001: 875 of the 903 balut left, and the 85 penoy of the first candling (40 lost in all)
 select set_config('request.jwt.claims', json_build_object('sub', :'prod', 'role', 'authenticated')::text, false);
 set role authenticated;
-select core.harvest_batch(:'b1', (core.manila_now())::date, 880, 80, :'prodarea', 'Day 17') is not null as harvested;
+select core.final_candling(:'b1', (core.manila_now())::date, 875, 0, 28, :'prodarea', 'Day 17') is not null as harvested;
 reset role;
 
-select set_config('request.jwt.claims', json_build_object('sub', :'finsup', 'role', 'authenticated')::text, false);
+select set_config('request.jwt.claims', json_build_object('sub', :'ceo', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$
 declare
@@ -111,23 +112,31 @@ begin
 end $$;
 reset role;
 
--- 4. Who sees what
+-- 4. Costs are for the CEO only
+select set_config('request.jwt.claims', json_build_object('sub', :'finsup', 'role', 'authenticated')::text, false);
+set role authenticated;
+do $$ begin
+  if exists (select 1 from core.batch_costs()) or exists (select 1 from core.v_cost_rates) or exists (select 1 from core.unit_costs(pg_temp.today()))
+     or exists (select 1 from core.wholesale_profit(pg_temp.today(), pg_temp.today())) or not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today())') then
+    raise exception 'FAIL: finance supervisors see no costs and set no rates';
+  end if;
+end $$;
+reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'fin', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today())') then
-    raise exception 'FAIL: finance staff don''t set rates';
-  end if;
-  if not exists (select 1 from core.batch_costs()) then
-    raise exception 'FAIL: finance staff see batch costs';
+  if exists (select 1 from core.batch_costs()) or exists (select 1 from core.v_cost_rates) or exists (select 1 from core.unit_costs(pg_temp.today()))
+     or exists (select 1 from core.wholesale_profit(pg_temp.today(), pg_temp.today())) or not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today())') then
+    raise exception 'FAIL: finance staff see no costs and set no rates';
   end if;
 end $$;
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'prodsup', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if not exists (select 1 from core.batch_costs()) or exists (select 1 from core.wholesale_profit(pg_temp.today(), pg_temp.today())) then
-    raise exception 'FAIL: the production supervisor sees batch costs but not wholesale profit';
+  if exists (select 1 from core.batch_costs()) or exists (select 1 from core.v_cost_rates) or exists (select 1 from core.unit_costs(pg_temp.today()))
+     or exists (select 1 from core.wholesale_profit(pg_temp.today(), pg_temp.today())) or not pg_temp.refused('select core.set_cost_rate(''overhead_per_egg'', 1, pg_temp.today())') then
+    raise exception 'FAIL: production supervisors see no costs and set no rates';
   end if;
 end $$;
 reset role;

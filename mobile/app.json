@@ -2,12 +2,13 @@
   "expo": {
     "name": "Panoy Balutan IBMS",
     "slug": "panoy-balutan-ibms",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.panoybalutan.ibms"
     },
     "android": {
       "package": "com.panoybalutan.ibms",
@@ -20,6 +21,16 @@
     "web": {
       "favicon": "./assets/favicon.png"
     },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to attach a photo of a receipt to a deduction.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to take a photo of a receipt for a deduction.",
+          "microphonePermission": false
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "41fe0471-ab23-4931-8ccf-4a4a50fe3d3a"

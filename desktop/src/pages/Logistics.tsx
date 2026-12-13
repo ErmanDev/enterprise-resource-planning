@@ -1,12 +1,14 @@
 import { Plus, Route } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { blankToNull, Button, Field, Input, Select } from "../components/form";
+import { DispatchReport } from "../components/logistics/DispatchReport";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, todayIso } from "../lib/format";
 import {
+  categoryLabel,
   dispatchLabel,
   dispatchTone,
   DISPATCHES_PAGE,
@@ -27,6 +29,7 @@ import { useOnHand } from "../lib/stock";
 
 const tabs = [
   { key: "deliveries", label: "Deliveries" },
+  { key: "report", label: "Dispatch report" },
   { key: "vehicles", label: "Vehicles" },
 ];
 
@@ -44,7 +47,9 @@ export default function Logistics() {
         </p>
       </header>
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
-      {tab === "deliveries" ? <Deliveries /> : <Vehicles />}
+      {tab === "deliveries" && <Deliveries />}
+      {tab === "report" && <DispatchReport />}
+      {tab === "vehicles" && <Vehicles />}
     </div>
   );
 }
@@ -129,16 +134,23 @@ function Deliveries() {
                         </td>
                         <td className="px-3 py-2">
                           {d.from_name} → {d.to_name}
+                          <span className="block text-xs text-stone-500">
+                            {categoryLabel[d.category]}
+                            {d.to_location_id && d.recipient && ` · for ${d.recipient}`}
+                          </span>
                           {d.note && <span className="block text-xs text-stone-500">{d.note}</span>}
                         </td>
                         <td className="px-3 py-2">
-                          {d.driver_name}
+                          {d.driver_name ?? <span className="text-stone-500">Picked up</span>}
                           {d.plate_no && <span className="block text-xs text-stone-500">{d.plate_no}</span>}
+                          {d.driver_done_at && <span className="block text-xs text-stone-500">Handed over {formatDate(d.driver_done_at)} at {new Date(d.driver_done_at).toLocaleTimeString("en-PH", { timeStyle: "short", timeZone: "Asia/Manila" })}</span>}
+                          {d.driver_note && <span className="block text-xs text-red-700">Driver: {d.driver_note}</span>}
                         </td>
                         <td className="px-3 py-2">
                           {d.lines.map((l) => (
                             <span key={l.product_id} className="block">
                               <span className="num">{formatInt(l.qty)}</span> {l.product_name.toLowerCase()}
+                              {l.left_after !== null && <span className="text-xs text-stone-500"> ({formatInt(l.left_after)} left)</span>}
                             </span>
                           ))}
                         </td>
@@ -148,9 +160,10 @@ function Deliveries() {
                           {d.status === "received" && (
                             <span className={`block text-xs ${d.short ? "text-red-700" : "text-stone-500"}`}>
                               {d.short ? `${formatInt(d.short)} short · ` : "All arrived · "}
-                              {d.received_by}
+                              {d.received_by ?? d.recipient}
                             </span>
                           )}
+                          {d.released_by && <span className="block text-xs text-stone-500">Released by {d.released_by}</span>}
                           {d.receive_note && <span className="block text-xs text-stone-500">{d.receive_note}</span>}
                         </td>
                         <td className="space-x-1 whitespace-nowrap px-4 py-2 text-right">
@@ -159,7 +172,7 @@ function Deliveries() {
                               variant="primary"
                               aria-label={`Dispatch ${d.ref_no}`}
                               busy={out.isPending && out.variables === d.id}
-                              onClick={() => out.mutate(d.id, { onSuccess: () => setSaved(`${d.ref_no} is on the road with ${d.driver_name}.`) })}
+                              onClick={() => out.mutate(d.id, { onSuccess: () => setSaved(d.to_location_id ? `${d.ref_no} is on the road${d.driver_name ? ` with ${d.driver_name}` : ""}.` : `${d.ref_no} handed to ${d.to_name}.`) })}
                             >
                               Dispatch
                             </Button>
@@ -189,6 +202,8 @@ function Deliveries() {
   );
 }
 
+const OUTSIDE = "outside";
+
 function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
   const { canFor } = useAuth();
   const locations = (useLocations().data ?? []).filter((l) => l.is_active && l.kind !== "transit");
@@ -200,26 +215,38 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
   const assign = useAssignDelivery();
   const [fromId, setFromId] = useState("");
   const [toId, setToId] = useState("");
-  const [driverId, setDriverId] = useState("");
+  const [driverId, setDriverId] = useState<string | null>(null);
+  const [recipient, setRecipient] = useState("");
   const [day, setDay] = useState(todayIso());
   const [note, setNote] = useState("");
   const [qty, setQty] = useState<Record<string, string>>({});
   const from = fromId || sources[0]?.id || "";
   const destinations = locations.filter((l) => l.id !== from);
   const to = toId && toId !== from ? toId : (destinations[0]?.id ?? "");
+  const outside = to === OUTSIDE;
+  const driver = driverId ?? drivers[0]?.id ?? "";
   const onHand = new Map((useOnHand(from).data ?? []).map((r) => [r.product_id, r.qty]));
   const lines = products.map((p) => ({ product_id: p.id, qty: Number(qty[p.id] || 0) })).filter((l) => l.qty > 0);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const d = await assign.mutateAsync({ fromId: from, toId: to, driverId: driverId || drivers[0]?.id, vehicleId: vehicleId || null, day, lines, note: blankToNull(note) });
-    onDone(`${d.ref_no} assigned: ${formatInt(lines.reduce((s, l) => s + l.qty, 0))} items to ${locations.find((l) => l.id === to)?.name}.`);
+    const d = await assign.mutateAsync({
+      fromId: from,
+      toId: outside ? null : to,
+      driverId: driver || null,
+      vehicleId: driver ? vehicleId || null : null,
+      recipient: blankToNull(recipient),
+      day,
+      lines,
+      note: blankToNull(note),
+    });
+    onDone(`${d.ref_no} assigned: ${formatInt(lines.reduce((s, l) => s + l.qty, 0))} items to ${outside ? recipient : locations.find((l) => l.id === to)?.name}.`);
   }
 
   return (
     <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} aria-label="Assign delivery" className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
       <h2 className="font-semibold">Assign a delivery</h2>
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-3 gap-3">
         <Field label="From" required>
           <Select required value={from} onChange={(e) => setFromId(e.target.value)}>
             {sources.map((l) => (
@@ -236,19 +263,24 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
                 {l.name}
               </option>
             ))}
+            <option value={OUTSIDE}>Someone outside the company…</option>
           </Select>
         </Field>
-        <Field label="Driver" required>
-          <Select required value={driverId || drivers[0]?.id || ""} onChange={(e) => setDriverId(e.target.value)}>
+        <Field label={outside ? "Who receives it" : "Receiving person"} required={outside}>
+          <Input required={outside} placeholder={outside ? "Name" : "Name (optional)"} value={recipient} onChange={(e) => setRecipient(e.target.value)} />
+        </Field>
+        <Field label="Driver">
+          <Select value={driver} onChange={(e) => setDriverId(e.target.value)}>
             {drivers.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.full_name}
               </option>
             ))}
+            <option value="">No driver, picked up by the receiver</option>
           </Select>
         </Field>
         <Field label="Vehicle">
-          <Select value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+          <Select disabled={!driver} value={driver ? vehicleId : ""} onChange={(e) => setVehicleId(e.target.value)}>
             <option value="">Not set</option>
             {vehicles.map((v) => (
               <option key={v.id} value={v.id}>
@@ -294,10 +326,10 @@ function AssignForm({ onDone }: { onDone: (msg: string | null) => void }) {
           })}
         </tbody>
       </table>
-      <Field label="Note">
-        <Input placeholder="e.g. Afternoon run, pick up empty trays" value={note} onChange={(e) => setNote(e.target.value)} />
+      <Field label={outside ? "Reason" : "Note"} required={outside}>
+        <Input required={outside} placeholder={outside ? "e.g. Donation to the barangay fiesta" : "e.g. Afternoon run, pick up empty trays"} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <p className="text-xs text-stone-500">Stock leaves the source when you press Dispatch on the day, not now.</p>
+      <p className="text-xs text-stone-500">Stock leaves the source when you press Dispatch on the day, not now. Wholesale customers are served under Wholesale.</p>
       {assign.error && <ErrorNote error={assign.error} />}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" disabled={!lines.length || !from || !to} busy={assign.isPending}>
@@ -326,7 +358,7 @@ function CancelForm({ delivery: d, onDone }: { delivery: DispatchRow; onDone: (m
       <div>
         <h2 className="font-semibold">Cancel {d.ref_no}</h2>
         <p className="text-sm text-stone-500">
-          {d.from_name} → {d.to_name} · {d.driver_name} · {formatDate(d.planned_on)} · {formatInt(d.units)} items
+          {d.from_name} → {d.to_name} · {d.driver_name ?? "picked up"} · {formatDate(d.planned_on)} · {formatInt(d.units)} items
         </p>
       </div>
       <Field label="Reason" required>
@@ -365,7 +397,8 @@ function ReceiveForm({ delivery: d, onDone }: { delivery: DispatchRow; onDone: (
       <div>
         <h2 className="font-semibold">Receive {d.ref_no}</h2>
         <p className="text-sm text-stone-500">
-          {d.from_name} → {d.to_name} · {d.driver_name}
+          {d.from_name} → {d.to_name}
+          {d.driver_name && ` · ${d.driver_name}`}
           {d.plate_no && ` · ${d.plate_no}`} · count what actually arrived
         </p>
       </div>

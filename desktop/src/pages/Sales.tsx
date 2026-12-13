@@ -1,12 +1,13 @@
 import { Minus, Plus, ShoppingCart, Undo2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Input, Select } from "../components/form";
+import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
-import { newSaleId, SALES_PAGE, usePosProducts, useRecordReturn, useRecordSale, useSales, useSalesTotals, type PosProduct, type ReturnCondition, type SaleRow } from "../lib/sales";
+import { allSales, newSaleId, SALES_PAGE, usePosProducts, useRecordReturn, useRecordSale, useSales, useSalesTotals, type PosProduct, type ReturnCondition, type SaleRow } from "../lib/sales";
 import { useLocations, type LocationRow } from "../lib/setup";
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
@@ -303,6 +304,27 @@ function SalesDay({ day, locationId, receipt }: { day: string; locationId: strin
         ))}
       </div>
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+        {!receipt && (
+          <header className="flex justify-end border-b border-stone-100 px-4 py-2">
+            <ExportButton
+              name={`Sales ${day}`}
+              rows={async () => (await allSales(day, locationId)).flatMap((s) => s.items.map((i) => ({ s, i })))}
+              columns={[
+                ["Receipt", ({ s }) => s.ref_no],
+                ["Date", ({ s }) => s.sold_on],
+                ["Time", ({ s }) => clock(s.sold_at)],
+                ["Location", ({ s }) => s.location_name],
+                ["Branch", ({ s }) => s.branch_name],
+                ["Product", ({ i }) => i.product_name],
+                ["Quantity", ({ i }) => i.qty],
+                ["Returned", ({ i }) => i.returned],
+                ["Price", ({ i }) => Number(i.unit_price)],
+                ["Amount", ({ i }) => Number(i.amount)],
+                ["Sold by", ({ s }) => s.sold_by],
+              ]}
+            />
+          </header>
+        )}
         <QueryState query={list} isEmpty={(d) => d.rows.length === 0} empty={receipt ? `No sale ${receipt.toUpperCase()} that you can see.` : "No sales on this day."}>
           {({ rows, total }) => (
             <div className="overflow-x-auto">
