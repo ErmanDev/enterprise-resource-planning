@@ -1,10 +1,11 @@
-import { Boxes, Building2, Calculator, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
-import { useEffect, useRef, type ComponentType } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { History, Boxes, Building2, Calculator, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import logo from "../assets/logo.jpg";
 import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
 import { syncStatus } from "../lib/outbox";
+import { Select } from "./form";
 import SyncStatus from "./SyncStatus";
 
 interface NavItem {
@@ -17,7 +18,7 @@ interface NavItem {
 }
 
 export default function Layout() {
-  const { profile, signOut, can, canGlobally } = useAuth();
+  const { profile, signOut, can, canGlobally, roles, role } = useAuth();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
 
@@ -67,6 +68,7 @@ export default function Layout() {
       ready: true,
       visible: can("core.config.manage") || can("hr.role.manage") || can("inventory.location.manage"),
     },
+    { to: "/audit", label: "Audit trail", icon: History, ready: true, visible: can("audit.view") },
   ];
 
   const initials = profile ? `${profile.first_name[0] ?? ""}${profile.last_name[0] ?? ""}` : "";
@@ -124,6 +126,7 @@ export default function Layout() {
 
         <div className="border-t border-stone-100 p-3">
           <SyncStatus />
+          {roles.length > 1 && <RoleSwitch />}
           <div className="flex items-center gap-1">
             <NavLink
               to="/account"
@@ -139,7 +142,7 @@ export default function Layout() {
                 <div className="truncate text-sm font-medium">
                   {profile?.first_name} {profile?.last_name}
                 </div>
-                <div className="truncate text-xs text-stone-500">My account</div>
+                <div className="truncate text-xs text-stone-500">{roles.length === 1 && role ? role.name : "My account"}</div>
               </div>
             </NavLink>
             <NavLink
@@ -170,5 +173,39 @@ export default function Layout() {
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Sidebar: the role in use, for people with more than one. */
+function RoleSwitch() {
+  const { roles, role, chooseRole } = useAuth();
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pick(id: string) {
+    setBusy(true);
+    const message = await chooseRole(id);
+    setError(message);
+    setBusy(false);
+    if (!message) void navigate("/"); // the open page may not belong to the new role
+  }
+
+  return (
+    <label className="mb-2 block px-1 text-xs text-stone-500">
+      Working as
+      <Select className="mt-0.5 px-2! py-1.5! text-stone-800" disabled={busy} value={role?.role_id ?? ""} onChange={(e) => void pick(e.target.value)}>
+        {roles.map((r) => (
+          <option key={r.role_id} value={r.role_id}>
+            {r.name}
+          </option>
+        ))}
+      </Select>
+      {error && (
+        <span role="alert" className="mt-1 block text-red-700">
+          {error}
+        </span>
+      )}
+    </label>
   );
 }

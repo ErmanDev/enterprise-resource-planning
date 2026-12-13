@@ -15,6 +15,16 @@ export interface Profile {
   branch_name: string | null;
 }
 
+/** One of the roles assigned to the person. */
+export interface MyRole {
+  role_id: string;
+  code: string;
+  name: string;
+  /** Where the role applies; null = company-wide. */
+  branches: string | null;
+  is_chosen: boolean;
+}
+
 /**
  * Same rule as the desktop app: "EMP-0004", "emp0004" and "4" all become
  * emp-0004@staff.ibms.local; anything with an @ is used as typed.
@@ -37,7 +47,13 @@ interface AuthState {
   notice: string | null;
   /** undefined while loading; null when it couldn't be loaded or the login has no employee record. */
   profile: Profile | null | undefined;
-  /** Holds hr.request.approve company-wide (same rule as the desktop approvals card). */
+  /** Every role assigned to me. */
+  roles: MyRole[];
+  /** The role I'm working as; null = none, or several and none chosen yet. undefined = details kept by an older version of the app. */
+  role: MyRole | null | undefined;
+  /** Work as another of my roles, without signing out. Needs a connection. */
+  chooseRole: (roleId: string) => Promise<string | null>;
+  /** The active role holds hr.request.approve company-wide (same rule as the desktop approvals card). */
   canApprove: boolean;
   /** True after HR created or reset the login: the person must choose their own password. */
   mustChangePassword: boolean;
@@ -53,6 +69,8 @@ interface Who {
   email: string;
   profile: Profile | null;
   canApprove: boolean;
+  /** Missing in details kept by an older version of the app. */
+  roles?: MyRole[];
   lastOnlineAt: string;
 }
 
@@ -66,7 +84,10 @@ async function readWho(): Promise<Who | null> {
 }
 const writeWho = (w: Who) => AsyncStorage.setItem(WHO, JSON.stringify(w));
 const clearWho = () => AsyncStorage.removeItem(WHO);
-const toIdentity = (w: Who): OfflineIdentity => ({ userId: w.userId, email: w.email, profile: w.profile, canApprove: w.canApprove });
+const toIdentity = (w: Who): OfflineIdentity => ({ userId: w.userId, email: w.email, profile: w.profile, canApprove: w.canApprove, roles: w.roles });
+const chosenRole = (w: Who | null | undefined) => (w?.roles ? (w.roles.find((r) => r.is_chosen) ?? null) : undefined);
+/** Set only for people with several roles: what they see and queue belongs to one of them. */
+const sharedRoleId = (w: Who | null) => ((w?.roles?.length ?? 0) > 1 ? (chosenRole(w)?.role_id ?? null) : null);
 const mustChange = (s: Session) => s.user.user_metadata?.must_change_password === true;
 
 // Memory only, never written anywhere:
@@ -75,15 +96,23 @@ let offlinePassword: { email: string; password: string } | null = null;
 // the password of an online sign-in, until the person's details have loaded and can be kept for offline sign-in.
 let toRemember: { email: string; password: string } | null = null;
 
-/** Name and approval right from the server; the last known ones if it can't be reached. */
-async function loadIdentity(s: Session): Promise<Who> {
+/** Name, roles and approval right from the server; the last known ones if it can't be reached. */
+async function loadIdentity(s: Session, shown: Who | null): Promise<Who> {
   const email = (s.user.email ?? "").toLowerCase();
-  const [p, perms] = await Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions")]);
-  const err = p.error ?? perms.error;
+  const load = () => Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions"), hr().rpc("my_roles")]);
+  const cached = shown ?? (await readWho());
+  let [p, perms, roles] = await load();
+  // Back from offline: a new sign-in on the server, but the person is still working as the same role.
+  const before = cached?.userId === s.user.id ? chosenRole(cached) : null;
+  const held = (roles.data as MyRole[] | null) ?? [];
+  if (before && !held.some((r) => r.is_chosen) && held.some((r) => r.role_id === before.role_id)) {
+    await hr().rpc("set_active_role", { p_role_id: before.role_id });
+    [p, perms, roles] = await load();
+  }
+  const err = p.error ?? perms.error ?? roles.error;
   if (err) {
-    const cached = await readWho();
     if (isNetworkError(err) && cached?.userId === s.user.id) return cached;
-    return { userId: s.user.id, email, profile: null, canApprove: false, lastOnlineAt: new Date().toISOString() };
+    return { userId: s.user.id, email, profile: null, canApprove: false, roles: [], lastOnlineAt: new Date().toISOString() };
   }
   const w: Who = {
     userId: s.user.id,
@@ -92,6 +121,7 @@ async function loadIdentity(s: Session): Promise<Who> {
     canApprove: ((perms.data as { permission_code: string; branch_id: string | null }[] | null) ?? []).some(
       (x) => x.permission_code === "hr.request.approve" && x.branch_id === null,
     ),
+    roles: (roles.data as MyRole[] | null) ?? [],
     lastOnlineAt: new Date().toISOString(),
   };
   await writeWho(w);
@@ -117,7 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     live.current = isLive && w !== null;
     whoRef.current = w;
     setWho(w);
-    setOutboxUser(w?.userId ?? null, w?.profile?.employee_id ?? null, live.current);
+    setOutboxUser(w?.userId ?? null, w?.profile?.employee_id ?? null, live.current, sharedRoleId(w));
   }, []);
 
   useEffect(() => {
@@ -127,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (data.session) {
         setSession(data.session);
         setWho(undefined);
-        apply(await loadIdentity(data.session), true);
+        apply(await loadIdentity(data.session, whoRef.current), true);
       } else if (error && isNetworkError(error)) {
         // Signed in last time and never signed out, but the server can't be reached: carry on offline.
         const cached = await readWho();
@@ -143,7 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (event === "SIGNED_IN" || event === "USER_UPDATED" || !live.current || whoRef.current?.userId !== s.user.id) {
           if (whoRef.current?.userId !== s.user.id) setWho(undefined);
           setTimeout(() => {
-            void loadIdentity(s).then((w) => apply(w, true));
+            void loadIdentity(s, whoRef.current).then((w) => apply(w, true));
           }, 0);
         } else {
           void flush(); // fresh token: send anything still waiting
@@ -188,6 +218,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notice,
       profile: who === undefined ? undefined : (who?.profile ?? null),
       canApprove: who?.canApprove ?? false,
+      roles: who?.roles ?? [],
+      role: chosenRole(who),
+      chooseRole: async (roleId) => {
+        if (!session) return "Connect to the internet to change your role.";
+        const { error } = await hr().rpc("set_active_role", { p_role_id: roleId });
+        if (error) return isNetworkError(error) ? "Connect to the internet to change your role." : error.message;
+        apply(await loadIdentity(session, whoRef.current), true);
+        return null;
+      },
       mustChangePassword: session ? mustChange(session) : false,
       signIn: async (loginId, password) => {
         const email = toLoginEmail(loginId);

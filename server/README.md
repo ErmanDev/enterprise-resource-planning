@@ -44,6 +44,7 @@ tests/
   branch_logistics_smoke.sql      branch performance; delivery assignments and dispatch (rolled back)
   offline_sync_smoke.sql          changes saved offline: applied once, allowed functions only, offline clock in/out (rolled back)
   pilot_feedback_smoke.sql        management's pilot feedback: two-stage candling, CEO-only costs, vendor deductions, dispatch report, branch remittances, pricing (rolled back)
+  roles_allocation_smoke.sql      additional requirements: one active role at a time, vendor allocation, dispatch types, reject / cancel, accountability, audit trail, limits of the technical admin (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -53,14 +54,19 @@ tests/
 |---|---|
 | Employees start **pending**; only an approver can activate them | `hr.decide_request()` |
 | Role assignments are **scoped to a branch** (null = company-wide) | `hr.employee_roles` |
+| Someone with several roles works in **one at a time**: only that role's permissions count, per sign-in. One role is used automatically; several and none chosen = no permissions | `hr.set_active_role()`, `hr.my_roles()`, `hr.active_role_id()` |
+| A change saved offline is applied and recorded in the role it was made in | `core.run_once(…, p_role_id)` |
 | Permission checks used by RLS | `hr.has_permission()`, `hr.permitted_branch_ids()` |
 | Restricted HR data: no direct table access, **every read logged** | `hr.get_employee_sensitive()`, `audit.sensitive_access_log` |
-| Every change recorded (sensitive values redacted) | `audit.activity_log` |
+| Every change recorded with the active role (sensitive values redacted); management reads it in the Audit trail | `audit.activity_log`, `hr.v_audit_trail` |
+| Only someone who can change role assignments may create or reset the login of a person with money or approval rights, so a technical admin can't sign in as them | `hr.login_target()` |
 | Readable IDs: EMP-0001, BR-0001, REQ-0001, DOC-0001 | `core.next_ref()` |
 | First candling sorts every egg loaded, final candling only the balut that was left: no egg is deducted twice | `core.first_candling()`, `core.final_candling()` |
 | Costs, purchase prices and profit are for the CEO only; give the role **Cost and profit viewer** to let someone else see them | `costing.view`, `profit.view`, `procurement.price` |
 | Final expected remittance = sales − approved salary − approved other deductions | `core.submit_deduction()`, `core.decide_deduction()`, `core.v_collections` |
 | The driver confirms the hand-over, the receiver counts the goods; only the count moves stock | `core.confirm_dropoff()`, `core.receive_delivery()` |
+| Goods for a vendor, kiosk or another branch always go as a **dispatch**: released by one person, confirmed by another. A draft moves nothing; a cancelled or rejected one returns everything and stays in the history | `core.assign_delivery()`, `core.allocate_to_vendor()`, `core.dispatch_out()`, `core.cancel_delivery()`, `core.reject_delivery()` |
+| Beginning + received − sold − damaged − returned = expected ending, per vendor, kiosk and branch; shortages, excess and unconfirmed goods stand out | `core.stock_accountability()` |
 | Suggested prices (cost + at least ₱4 raw, ₱7 cooked) never change the real prices | `core.pricing_inputs()` |
 | The CEO role can't be stripped or switched off from the app | `hr.protect_ceo_role()` |
 | Staff log in with their **EMP number**; HR hands over a one-time password | `functions/staff-login`, `hr.login_target()` |
@@ -120,6 +126,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/budgets_
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/equipment_reports_smoke.sql     # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages_smoke.sql              # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/pilot_feedback_smoke.sql        # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/roles_allocation_smoke.sql      # after seed:demo
 ```
 
 ## Deploying to the cloud project

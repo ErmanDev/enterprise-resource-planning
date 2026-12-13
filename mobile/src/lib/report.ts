@@ -35,6 +35,8 @@ export interface Outgoing {
   cash: number;
   gcash: number;
   concerns: string | null;
+  /** The role it was made in, for people with several. */
+  role_id?: string | null;
 }
 
 export const emptyDraft = (): Draft => ({ lines: {}, cash: "", gcash: "", concerns: "" });

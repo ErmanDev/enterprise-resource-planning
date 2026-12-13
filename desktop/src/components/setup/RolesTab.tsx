@@ -29,12 +29,35 @@ const GROUPS: { prefix: string; label: string }[] = [
   { prefix: "hr.document.", label: "Documents" },
   { prefix: "hr.sensitive.", label: "Restricted HR data" },
   { prefix: "hr.role.", label: "Roles & permissions" },
+  { prefix: "hr.login.", label: "Logins" },
+  { prefix: "attendance.", label: "Attendance" },
+  { prefix: "task.", label: "Tasks" },
+  { prefix: "decision.", label: "Decisions" },
+  { prefix: "comms.", label: "Announcements" },
+  { prefix: "concern.", label: "Concerns" },
+  { prefix: "product.", label: "Products & prices" },
+  { prefix: "inventory.", label: "Stock locations" },
+  { prefix: "stock.", label: "Stock" },
+  { prefix: "logistics.", label: "Dispatch & logistics" },
+  { prefix: "vendor.", label: "Vendors & kiosks" },
+  { prefix: "sales.", label: "Sales" },
+  { prefix: "remittance.", label: "Collections" },
+  { prefix: "deduction.", label: "Vendor deductions" },
+  { prefix: "wholesale.", label: "Wholesale" },
+  { prefix: "supplier.", label: "Suppliers" },
+  { prefix: "procurement.", label: "Procurement" },
+  { prefix: "production.", label: "Production" },
+  { prefix: "expense.", label: "Expenses" },
+  { prefix: "costing.", label: "Costs" },
+  { prefix: "profit.", label: "Profit" },
+  { prefix: "performance.", label: "Performance" },
+  { prefix: "asset.", label: "Equipment & supplies" },
   { prefix: "core.", label: "Branches & setup" },
   { prefix: "audit.", label: "Audit" },
 ];
 
 /** Permissions that hand over real power: worth a second look before granting. */
-const POWERFUL = new Set(["hr.request.approve", "hr.request.approve_own", "hr.role.manage", "hr.sensitive.view", "audit.view"]);
+const POWERFUL = new Set(["hr.request.approve", "hr.request.approve_own", "hr.role.manage", "hr.sensitive.view", "audit.view", "expense.approve", "deduction.approve", "remittance.settle", "asset.approve", "procurement.price", "product.price.manage", "costing.view", "costing.manage", "profit.view"]);
 
 function groupPermissions(perms: PermissionRow[]) {
   const used = new Set<string>();

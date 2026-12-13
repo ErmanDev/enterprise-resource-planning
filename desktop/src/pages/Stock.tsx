@@ -12,11 +12,11 @@ import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
 import { movementLabel, movesStock, STOCK_PAGE, allOnHand, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
 
-const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone", dispatch: "stone" } as const;
+const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone", dispatch: "stone", delivery: "green", wholesale: "green" } as const;
 
 const kindHint: Partial<Record<MovementKind, string>> = {
   opening: "First count of a product at this location.",
-  transfer: "Moves stock from one location to another.",
+  transfer: "Moves stock inside one branch, or between warehouse and production areas. For another branch or a vendor, use Logistics or an allocation.",
   return: "Sends stock back, e.g. unsold stock from a store to the main warehouse.",
   damage: "Broken or spoiled stock. It comes off this location.",
   adjustment: "Use a minus sign for stock taken away.",
@@ -212,36 +212,30 @@ function HistoryList({ locationId }: { locationId: string }) {
 
 type Line = { productId: string; qty: string };
 
-export function RecordForm({
+function RecordForm({
   locations,
   destinations,
   defaultLocation,
-  initialKind = "receipt",
-  initialTo = "",
-  title = "Record stock",
   onClose,
 }: {
   locations: LocationRow[];
   destinations: LocationRow[];
   defaultLocation: string;
-  initialKind?: MovementKind;
-  initialTo?: string;
-  title?: string;
   onClose: () => void;
 }) {
   const { canFor } = useAuth();
   const products = useProducts();
   const record = useRecordStock();
   const [locationId, setLocationId] = useState(locations.some((l) => l.id === defaultLocation) ? defaultLocation : "");
-  const [picked, setKind] = useState<MovementKind>(initialKind);
-  const [toId, setToId] = useState(initialTo);
+  const [picked, setKind] = useState<MovementKind>("receipt");
+  const [toId, setToId] = useState("");
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<Line[]>([{ productId: "", qty: "" }]);
 
   const branchId = locations.find((l) => l.id === locationId)?.branch_id ?? null;
   const kinds = (Object.keys(movementLabel) as MovementKind[]).filter((k) =>
-    ["count", "sale", "incubation", "harvest", "cooking", "dispatch"].includes(k) ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
+    ["count", "sale", "incubation", "harvest", "cooking", "dispatch", "delivery", "wholesale"].includes(k) ? false : !locationId ? true : canFor(k === "adjustment" ? "stock.adjust" : "stock.record", branchId),
   );
   const kind = kinds.includes(picked) ? picked : kinds[0];
   const moves = movesStock(kind);
@@ -264,7 +258,7 @@ export function RecordForm({
 
   return (
     <form onSubmit={(e) => void onSubmit(e).catch(() => undefined)} className="space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
-      <h2 className="text-lg font-semibold">{title}</h2>
+      <h2 className="text-lg font-semibold">Record stock</h2>
       <div className={`grid gap-3 ${moves ? "md:grid-cols-4" : "md:grid-cols-3"}`}>
         <Field label="Type" required hint={kindHint[kind]}>
           <Select value={kind} onChange={(e) => setKind(e.target.value as MovementKind)}>
@@ -290,7 +284,9 @@ export function RecordForm({
             <Select required value={toId} onChange={(e) => setToId(e.target.value)}>
               <option value="">Choose a location</option>
               {destinations
-                .filter((l) => l.id !== locationId)
+                .filter((l) => l.id !== locationId && l.kind !== "transit" && l.kind !== "vendor" && l.kind !== "kiosk")
+                // Another branch confirms what it gets, so that goes through Logistics.
+                .filter((l) => l.branch_id === branchId || (kind === "return" && l.kind !== "branch_store"))
                 .map((l) => (
                   <option key={l.id} value={l.id}>
                     {l.name} ({l.branch_name})

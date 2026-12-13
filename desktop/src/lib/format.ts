@@ -23,7 +23,8 @@ export const docTypeLabel: Record<string, string> = {
   other: "Document",
 };
 
-const tableLabel: Record<string, string> = {
+/** What each kind of record is called in the activity log. */
+export const tableLabel: Record<string, string> = {
   employees: "employee",
   employee_roles: "role assignment",
   employee_sensitive: "restricted HR record",
@@ -49,6 +50,29 @@ const tableLabel: Record<string, string> = {
   delivery_lines: "egg delivery line",
   dispatches: "dispatch",
   cost_rates: "cost rate",
+  active_roles: "active role",
+  stock_movements: "stock change",
+  stock_counts: "stock count",
+  vendor_reports: "vendor daily report",
+  branch_reports: "branch closing report",
+  inventory_locations: "stock location",
+  collections: "collection",
+  driver_collections: "driver pick-up of money",
+  settlements: "settlement",
+  wholesale_orders: "wholesale order",
+  wholesale_payments: "wholesale payment",
+  wholesale_customers: "wholesale customer",
+  products: "product",
+  product_prices: "selling price",
+  suppliers: "supplier",
+  supplier_prices: "supplier price",
+  sales: "sale",
+  sale_returns: "sale return",
+  expenses: "expense",
+  budgets: "budget",
+  cookings: "cooking",
+  equipment: "equipment",
+  equipment_reports: "equipment report",
 };
 
 const actionVerb: Record<string, string> = {
@@ -58,6 +82,7 @@ const actionVerb: Record<string, string> = {
 };
 
 export function describeActivity(action: string, table: string, changed: string[] | null): string {
+  if (table === "active_roles") return action === "INSERT" ? "chose a role after signing in" : "switched role";
   if (table === "logins") return changed?.[0] === "password_reset" ? "reset a staff password" : "created a staff login";
   const what = tableLabel[table] ?? table.replace(/_/g, " ");
   if (action === "UPDATE" && changed?.length) {

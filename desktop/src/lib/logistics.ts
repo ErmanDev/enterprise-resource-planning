@@ -3,18 +3,19 @@ import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 
-export type DispatchStatus = "assigned" | "dispatched" | "received" | "cancelled";
+export type DispatchStatus = "assigned" | "dispatched" | "received" | "cancelled" | "rejected";
 
 export const dispatchLabel: Record<DispatchStatus, string> = {
-  assigned: "Assigned",
-  dispatched: "On the road",
+  assigned: "Prepared",
+  dispatched: "Not confirmed yet",
   received: "Received",
   cancelled: "Cancelled",
+  rejected: "Rejected",
 };
-export const dispatchTone = { assigned: "blue", dispatched: "amber", received: "green", cancelled: "stone" } as const;
+export const dispatchTone = { assigned: "blue", dispatched: "amber", received: "green", cancelled: "stone", rejected: "red" } as const;
 
-export type DispatchCategory = "wholesale" | "vendor" | "branch" | "other";
-export const categoryLabel: Record<DispatchCategory, string> = { wholesale: "Wholesale", vendor: "Vendors & kiosks", branch: "Branches", other: "Other" };
+export type DispatchCategory = "wholesale" | "retail" | "branch" | "vendor" | "other";
+export const categoryLabel: Record<DispatchCategory, string> = { wholesale: "Wholesale", retail: "Retail", branch: "Branches", vendor: "Vendors & kiosks", other: "Other" };
 
 export interface DispatchRow {
   id: string;
@@ -38,6 +39,15 @@ export interface DispatchRow {
   lines: { product_id: string; product_name: string; qty: number; received: number | null; left_after: number | null }[];
   units: number;
   assigned_by: string | null;
+  created_at: string;
+  /** The role each step was done in. */
+  created_role: string | null;
+  dispatched_role: string | null;
+  received_role: string | null;
+  /** Cancelled by the sender's side, or rejected by the receiver (see status). */
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  cancelled_role: string | null;
   vehicle_id: string | null;
   plate_no: string | null;
   received_at: string | null;
@@ -48,6 +58,8 @@ export interface DispatchRow {
   driver_note: string | null;
   short: number | null;
   can_receive: boolean;
+  /** May release and cancel it. */
+  can_send: boolean;
 }
 
 export interface VehicleRow {
@@ -57,20 +69,21 @@ export interface VehicleRow {
   is_active: boolean;
 }
 
-export const DISPATCHES_PAGE = 8;
+export const DISPATCHES_PAGE = 6;
 
 function check<T>(res: { data: unknown; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
 }
 
-export const useDispatches = (status: string, page: number) =>
+export const useDispatches = (status: string, category: string, page: number) =>
   useQuery({
-    queryKey: ["logistics", "dispatches", status, page],
+    queryKey: ["logistics", "dispatches", status, category, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       let q = core().from("v_dispatches").select("*", { count: "exact" });
       if (status) q = q.eq("status", status);
+      if (category) q = q.eq("category", category);
       const res = await q
         .order("planned_on", { ascending: false })
         .order("ref_no", { ascending: false })
@@ -105,6 +118,7 @@ export const useAssignDelivery = () =>
       day: string;
       lines: { product_id: string; qty: number }[];
       note: string | null;
+      category: DispatchCategory;
     }) =>
     check<{ ref_no: string }>(
       await core().rpc("assign_delivery", {
@@ -116,6 +130,7 @@ export const useAssignDelivery = () =>
         p_note: v.note,
         p_vehicle_id: v.vehicleId,
         p_recipient: v.recipient,
+        p_category: v.category,
       }),
     ),
   );
@@ -128,6 +143,48 @@ export const useCancelDelivery = () =>
 export const useReceiveDelivery = () =>
   useLogisticsMutation(async (v: { id: string; lines: { product_id: string; received: number }[]; note: string | null }) =>
     check<{ ref_no: string } | null>(await save("core.receive_delivery", { p_dispatch_id: v.id, p_lines: v.lines, p_note: v.note }, "Delivery received")),
+  );
+
+/** The receiver sends everything back; it returns to the source's stock. */
+export const useRejectDelivery = () =>
+  useLogisticsMutation(async (v: { id: string; reason: string }) =>
+    check<{ ref_no: string } | null>(await save("core.reject_delivery", { p_dispatch_id: v.id, p_reason: v.reason }, "Delivery rejected")),
+  );
+
+/** Stock for one vendor or kiosk: leaves the source now, joins their stock when they confirm. Null = waiting on this computer. */
+export const useAllocate = () =>
+  useLogisticsMutation(async (v: { fromId: string; toId: string; lines: { product_id: string; qty: number }[]; note: string | null }) =>
+    check<{ ref_no: string } | null>(
+      await save("core.allocate_to_vendor", { p_from_location_id: v.fromId, p_to_location_id: v.toId, p_lines: v.lines, p_note: v.note }, "Vendor allocation"),
+    ),
+  );
+
+export interface WaitingOrder {
+  id: string;
+  ref_no: string;
+  customer_name: string;
+  from_name: string;
+  deliver_on: string;
+  lines: { product_id: string; product_name: string; qty: number; on_hand: number }[];
+}
+
+/** Wholesale orders to release: who, what and from where, no amounts. */
+export const useOrdersToDispatch = (page: number) =>
+  useQuery({
+    queryKey: ["logistics", "orders", page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await core()
+        .rpc("orders_to_dispatch", {}, { count: "exact" })
+        .range(page * DISPATCHES_PAGE, page * DISPATCHES_PAGE + DISPATCHES_PAGE - 1);
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as WaitingOrder[], total: res.count ?? 0 };
+    },
+  });
+
+export const useReleaseOrder = () =>
+  useLogisticsMutation(async (v: { id: string; recipient: string | null }) =>
+    check<{ ref_no: string }>(await core().rpc("deliver_wholesale_order", { p_order_id: v.id, p_recipient: v.recipient })),
   );
 
 // A handful of vehicles, so no paging.
@@ -158,7 +215,10 @@ export interface DispatchLogRow {
   receiver: string;
   received_by: string | null;
   released_by: string | null;
-  status: "received" | "on_the_road";
+  released_role: string | null;
+  status: "received" | "on_the_road" | "cancelled" | "rejected";
+  /** Why it was cancelled or rejected. */
+  reason: string | null;
   lines: { product_id: string; product_name: string; qty: number; left_after: number | null }[];
 }
 
@@ -170,7 +230,7 @@ export interface DispatchTotalRow extends Record<DispatchCategory, number> {
 }
 
 /** The totals table sits above the list, so fewer rows than other pages. */
-export const DISPATCH_LOG_PAGE = 5;
+export const DISPATCH_LOG_PAGE = 4;
 
 const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 

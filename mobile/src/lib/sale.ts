@@ -21,6 +21,8 @@ export interface OutgoingSale {
   cash: number;
   gcash: number;
   total: number;
+  /** The role it was made in, for people with several. */
+  role_id?: string | null;
 }
 
 const n = (s: string) => (s.trim() === "" ? 0 : Number(s));

@@ -3,7 +3,7 @@ import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 
-export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation" | "harvest" | "cooking" | "dispatch";
+export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation" | "harvest" | "cooking" | "dispatch" | "delivery" | "wholesale";
 
 export const movementLabel: Record<MovementKind, string> = {
   opening: "Opening stock",
@@ -18,6 +18,8 @@ export const movementLabel: Record<MovementKind, string> = {
   harvest: "Harvest",
   cooking: "Cooking",
   dispatch: "Dispatched",
+  delivery: "Delivery received",
+  wholesale: "Wholesale",
 };
 
 /** Kinds that send stock from one location to another. */
@@ -204,3 +206,44 @@ export const useDaySummary = (locationId: string, day: string) =>
     enabled: !!locationId && !!day,
     queryFn: async () => unwrap<DayRow[]>(await core().rpc("stock_day_summary", { p_location_id: locationId, p_day: day })),
   });
+
+/** Beginning + everything in − everything out = ending, per place and product. */
+export interface AccountabilityRow {
+  location_id: string;
+  location_name: string;
+  branch_name: string | null;
+  product_id: string;
+  product_name: string;
+  beginning: number;
+  received: number;
+  returned_in: number;
+  sold: number;
+  damaged: number;
+  returned_out: number;
+  sent_out: number;
+  /** Counts and adjustments: below zero is missing, above zero is extra. */
+  count_difference: number;
+  ending: number;
+  /** Sent here but not confirmed yet. */
+  unconfirmed: number;
+}
+
+export interface AccountabilityFilter {
+  from: string;
+  to: string;
+  kinds: string[];
+  locationId: string;
+  onlyIssues: boolean;
+}
+
+const accountability = (f: AccountabilityFilter) =>
+  core().rpc("stock_accountability", { p_from: f.from, p_to: f.to, p_kinds: f.kinds, p_location_id: f.locationId || null, p_only_issues: f.onlyIssues }, { count: "exact" });
+
+export const useAccountability = (f: AccountabilityFilter, page: number) =>
+  useQuery({
+    queryKey: ["stock", "accountability", f, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => paged<AccountabilityRow>(await accountability(f).range(...range(page, STOCK_PAGE))),
+  });
+
+export const allAccountability = (f: AccountabilityFilter) => fetchAll<AccountabilityRow>((a, b) => accountability(f).range(a, b));

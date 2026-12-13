@@ -4,6 +4,8 @@ import { Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
+import { Deliveries } from "../components/logistics/Deliveries";
+import { Accountability } from "../components/stock/Accountability";
 import { DailyReports } from "../components/vendors/DailyReports";
 import { Performance } from "../components/vendors/Performance";
 import { useAuth } from "../lib/auth";
@@ -11,29 +13,28 @@ import { formatInt } from "../lib/format";
 import { useLocations, useVendorsWithoutLocation, type LocationRow } from "../lib/setup";
 import { useOnHand, type OnHandRow } from "../lib/stock";
 import { OUTLETS_PAGE, useKioskAttendants, useUpdateOutlet } from "../lib/vendors";
-import { RecordForm } from "./Stock";
 
 export default function Vendors() {
   const { canFor } = useAuth();
   const locations = useLocations();
   const onHand = useOnHand("");
   const noLocation = useVendorsWithoutLocation();
-  const [issueTo, setIssueTo] = useState<LocationRow | null>(null);
+  /** Set by "Allocate" on a row: opens the form for that vendor or kiosk. */
+  const [allocateTo, setAllocateTo] = useState<string | null>(null);
 
   const open = (locations.data ?? []).filter((l) => l.is_active);
   const outlets = open.filter((l) => (l.kind === "vendor" || l.kind === "kiosk") && canFor("vendor.manage", l.branch_id));
-  const recordable = open.filter((l) => canFor("stock.record", l.branch_id));
   const stockAt = new Map<string, OnHandRow[]>();
   for (const r of onHand.data ?? []) if (r.qty > 0) stockAt.set(r.location_id, [...(stockAt.get(r.location_id) ?? []), r]);
   const waiting = (noLocation.data ?? []).filter((v) => canFor("vendor.manage", v.branch_id));
 
-  // Issue from a store in the outlet's own branch when the user may record there.
-  const issueFrom = (o: LocationRow) =>
-    recordable.find((l) => l.branch_id === o.branch_id && l.kind === "branch_store")?.id ?? "";
-
   const [tab, setTab] = useTab(vendorTabs);
   const list = (kind: "vendor" | "kiosk") => (
-    <OutletTable kind={kind} rows={outlets.filter((o) => o.kind === kind)} stockAt={stockAt} canIssue={recordable.length > 0} onIssue={setIssueTo} />
+    <OutletTable kind={kind} rows={outlets.filter((o) => o.kind === kind)} stockAt={stockAt} canIssue={(o) => canFor("vendor.allocate", o.branch_id) || canFor("logistics.dispatch", o.branch_id)}
+      onIssue={(o) => {
+        setAllocateTo(o.id);
+        setTab("allocations");
+      }} />
   );
 
   return (
@@ -42,34 +43,23 @@ export default function Vendors() {
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Store className="size-6 text-stone-500" /> Vendors & kiosks
         </h1>
-        <p className="text-sm text-stone-500">Daily reports from the phone, where each vendor and kiosk sells, who staffs each kiosk, and the stock each one carries.</p>
+        <p className="text-sm text-stone-500">Stock given to each vendor and kiosk, what they report from the phone, and whether it adds up.</p>
       </header>
-
-      {issueTo && (
-        <RecordForm
-          key={issueTo.id}
-          title={`Issue stock to ${issueTo.kind === "vendor" ? (issueTo.vendor_name ?? issueTo.name) : issueTo.name}`}
-          locations={recordable.filter((l) => l.id !== issueTo.id)}
-          destinations={open}
-          defaultLocation={issueFrom(issueTo)}
-          initialKind="transfer"
-          initialTo={issueTo.id}
-          onClose={() => setIssueTo(null)}
-        />
-      )}
 
       {waiting.length > 0 && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          No stock location yet for {waiting.map((v) => v.full_name).join(", ")}. Stock can't be issued to them until a branch manager adds one
+          No stock location yet for {waiting.map((v) => v.full_name).join(", ")}. Stock can't be allocated to them until a branch manager adds one
           under Branches & setup → Stock locations.
         </p>
       )}
 
-      <Tabs tabs={vendorTabs} tab={tab} onTab={setTab} />
+      <Tabs tabs={vendorTabs} tab={tab} onTab={(t) => (setAllocateTo(null), setTab(t))} />
       <QueryState query={locations} isEmpty={() => false} empty={null}>
         {() => (
           <>
             {tab === "reports" && <DailyReports outlets={outlets} />}
+            {tab === "allocations" && <Deliveries key={allocateTo} allocateTo={allocateTo} />}
+            {tab === "accountability" && <Accountability kinds={["vendor", "kiosk"]} places={outlets} />}
             {tab === "performance" && <Performance outlets={outlets} />}
             {tab === "vendors" && list("vendor")}
             {tab === "kiosks" && list("kiosk")}
@@ -82,6 +72,8 @@ export default function Vendors() {
 
 const vendorTabs = [
   { key: "reports", label: "Daily reports" },
+  { key: "allocations", label: "Allocations" },
+  { key: "accountability", label: "Accountability" },
   { key: "performance", label: "Performance" },
   { key: "vendors", label: "Vendors" },
   { key: "kiosks", label: "Kiosks" },
@@ -97,7 +89,7 @@ function OutletTable({
   kind: "vendor" | "kiosk";
   rows: LocationRow[];
   stockAt: Map<string, OnHandRow[]>;
-  canIssue: boolean;
+  canIssue: (o: LocationRow) => boolean;
   onIssue: (o: LocationRow) => void;
 }) {
   const [page, setPage] = useState(0);
@@ -120,7 +112,7 @@ function OutletTable({
             </thead>
             <tbody className="divide-y divide-stone-100">
               {shown.map((o) => (
-                <OutletRow key={o.id} outlet={o} stock={stockAt.get(o.id) ?? []} canIssue={canIssue} onIssue={() => onIssue(o)} />
+                <OutletRow key={o.id} outlet={o} stock={stockAt.get(o.id) ?? []} canIssue={canIssue(o)} onIssue={() => onIssue(o)} />
               ))}
             </tbody>
           </table>
@@ -204,8 +196,8 @@ function OutletRow({ outlet: o, stock, canIssue, onIssue }: { outlet: LocationRo
                 <Pencil className="size-3.5" /> Edit
               </Button>
               {canIssue && (
-                <Button variant="ghost" className="text-xs" aria-label={`Issue stock to ${name}`} onClick={onIssue}>
-                  <PackagePlus className="size-3.5" /> Issue stock
+                <Button variant="ghost" className="text-xs" aria-label={`Allocate stock to ${name}`} onClick={onIssue}>
+                  <PackagePlus className="size-3.5" /> Allocate
                 </Button>
               )}
             </div>

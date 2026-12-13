@@ -11,16 +11,20 @@ import { Badge, QueryState } from "../ui";
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 const categories = Object.keys(categoryLabel) as DispatchCategory[];
 
+const statusLabel: Record<DispatchLogRow["status"], string> = { received: "Received", on_the_road: "Not confirmed yet", cancelled: "Cancelled", rejected: "Rejected" };
+
 type LineRow = { d: DispatchLogRow; l: DispatchLogRow["lines"][number] };
 const columns: Column<LineRow>[] = [
   ["Reference", ({ d }) => d.ref_no],
   ["Date and time", ({ d }) => when(d.at)],
-  ["Category", ({ d }) => categoryLabel[d.category]],
+  ["Type", ({ d }) => categoryLabel[d.category]],
   ["From", ({ d }) => d.from_name],
   ["Destination", ({ d }) => d.receiver],
   ["Released by", ({ d }) => d.released_by],
+  ["Role", ({ d }) => d.released_role],
   ["Received by", ({ d }) => d.received_by],
-  ["Status", ({ d }) => (d.status === "received" ? "Received" : "On the road")],
+  ["Status", ({ d }) => statusLabel[d.status]],
+  ["Reason", ({ d }) => d.reason],
   ["Product", ({ l }) => l.product_name],
   ["Quantity", ({ l }) => l.qty],
   ["Left at the source after this dispatch", ({ l }) => l.left_after],
@@ -37,8 +41,8 @@ export function DispatchReport() {
   return (
     <>
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
-          <p className="flex-1 text-xs text-stone-500">Stock is taken off only when a dispatch is confirmed. Left now = warehouse, production and cooking areas together.</p>
+        <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-1.5">
+          <p className="flex-1 text-xs text-stone-500">Released dispatches only; cancelled and rejected ones aren't counted. Left now = warehouse, production and cooking areas together.</p>
           {picker}
         </header>
         <QueryState query={totals} isEmpty={(d) => d.length === 0} empty="Nothing in stock and nothing dispatched.">
@@ -48,25 +52,25 @@ export function DispatchReport() {
                 <tr className="border-b border-stone-200">
                   <th className="px-4 py-2 text-left">Dispatched, {period.label}</th>
                   {categories.map((c) => (
-                    <th key={c} className="px-3 py-2 text-right">
+                    <th key={c} className="px-3 py-1.5 text-right">
                       {categoryLabel[c]}
                     </th>
                   ))}
-                  <th className="px-3 py-2 text-right">Total</th>
-                  <th className="px-4 py-2 text-right">Left now</th>
+                  <th className="px-3 py-1.5 text-right">Total</th>
+                  <th className="px-4 py-1.5 text-right">Left now</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {rows.map((r) => (
                   <tr key={r.product_id}>
-                    <td className="px-4 py-2">{r.product_name}</td>
+                    <td className="px-4 py-1.5">{r.product_name}</td>
                     {categories.map((c) => (
-                      <td key={c} className={`num px-3 py-2 text-right ${r[c] ? "" : "text-stone-400"}`}>
+                      <td key={c} className={`num px-3 py-1.5 text-right ${r[c] ? "" : "text-stone-400"}`}>
                         {formatInt(r[c])}
                       </td>
                     ))}
-                    <td className="num px-3 py-2 text-right font-medium">{formatInt(r.total)}</td>
-                    <td className="num px-4 py-2 text-right font-medium">{formatInt(r.on_hand)}</td>
+                    <td className="num px-3 py-1.5 text-right font-medium">{formatInt(r.total)}</td>
+                    <td className="num px-4 py-1.5 text-right font-medium">{formatInt(r.on_hand)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -75,10 +79,10 @@ export function DispatchReport() {
         </QueryState>
       </section>
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-        <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-2">
+        <header className="flex flex-wrap items-center gap-3 border-b border-stone-100 px-4 py-1.5">
           <h2 className="flex-1 text-sm font-semibold">Each dispatch</h2>
           <Select
-            aria-label="Category"
+            aria-label="Type"
             className="w-auto!"
             value={category}
             onChange={(e) => {
@@ -86,7 +90,7 @@ export function DispatchReport() {
               setPage(0);
             }}
           >
-            <option value="">All categories</option>
+            <option value="">All types</option>
             {categories.map((c) => (
               <option key={c} value={c}>
                 {categoryLabel[c]}
@@ -105,29 +109,33 @@ export function DispatchReport() {
               <table className="w-full min-w-[960px] text-sm">
                 <thead className="text-left text-xs text-stone-500">
                   <tr className="border-b border-stone-200">
-                    <th className="px-4 py-2">Dispatch</th>
-                    <th className="px-3 py-2">To</th>
-                    <th className="px-3 py-2">Released by</th>
-                    <th className="px-3 py-2">Received by</th>
-                    <th className="px-4 py-2">Goods</th>
+                    <th className="px-4 py-1.5">Dispatch</th>
+                    <th className="px-3 py-1.5">To</th>
+                    <th className="px-3 py-1.5">Released by</th>
+                    <th className="px-3 py-1.5">Received by</th>
+                    <th className="px-4 py-1.5">Goods</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
                   {rows.map((d) => (
                     <tr key={d.id} className="align-top">
-                      <td className="px-4 py-2">
+                      <td className="px-4 py-1.5">
                         {when(d.at)}
                         <span className="block text-xs text-stone-500">
                           {d.ref_no} · from {d.from_name}
                         </span>
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-1.5">
                         {d.receiver}
                         <span className="block text-xs text-stone-500">{categoryLabel[d.category]}</span>
                       </td>
-                      <td className="px-3 py-2">{d.released_by}</td>
-                      <td className="px-3 py-2">{d.status === "received" ? (d.received_by ?? "Not named") : <Badge tone="amber">On the road</Badge>}</td>
-                      <td className="px-4 py-2">
+                      <td className="px-3 py-1.5">
+                        {d.released_by}
+                        {d.released_role && <span className="block text-xs text-stone-500">{d.released_role}</span>}
+                      </td>
+                      <td className="px-3 py-1.5">{d.status === "received" ? (d.received_by ?? "Not named") : <Badge tone={d.status === "rejected" ? "red" : d.status === "cancelled" ? "stone" : "amber"}>{statusLabel[d.status]}</Badge>}
+                        {d.reason && <span className="block text-xs text-stone-500">{d.reason}</span>}</td>
+                      <td className="px-4 py-1.5">
                         {d.lines.map((l) => (
                           <span key={l.product_id} className="block">
                             <span className="num font-medium">{formatInt(l.qty)}</span> {l.product_name.toLowerCase()}
@@ -139,7 +147,7 @@ export function DispatchReport() {
                   ))}
                 </tbody>
               </table>
-              <Pager page={page} total={total} size={DISPATCH_LOG_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+              <Pager page={page} total={total} size={DISPATCH_LOG_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-1.5" />
             </div>
           )}
         </QueryState>

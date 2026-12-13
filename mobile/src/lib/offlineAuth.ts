@@ -23,6 +23,7 @@ export interface OfflineIdentity {
   email: string;
   profile: unknown;
   canApprove: boolean;
+  roles?: unknown[];
 }
 
 interface Vault {

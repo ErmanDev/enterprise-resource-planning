@@ -2,17 +2,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useCallback, useEffect, useState } from "react";
 import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
 import { emptyDraft, newId, peso, shouldRetry, soldOf, totals, toOutgoing, type DayRow, type Draft, type LineInput, type Outgoing } from "../lib/report";
-import { refreshStatus } from "../lib/outbox";
+import { activeRoleId, refreshStatus, sendOnce } from "../lib/outbox";
+import type { Outlet } from "../lib/outlets";
 import { flushSales } from "../lib/saleOutbox";
 import { core } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
 import { Button, Card, color, ErrorText, Field } from "../ui";
-
-interface Outlet {
-  id: string;
-  name: string;
-  kind: "vendor" | "kiosk";
-}
 
 interface SentLine {
   product: string;
@@ -43,9 +38,10 @@ const write = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(
 /**
  * The vendor's end-of-day report. Works offline: the day's stock is kept from
  * the last time the phone was online, the form is saved as it is typed, and a
- * finished report waits on the phone until it can be sent.
+ * finished report waits on the phone until it can be sent. Hidden in roles
+ * that have no own stock (`kinds` empty), but still sends what is waiting.
  */
-export default function DailyReportCard({ me, refreshKey }: { me: string; refreshKey: number }) {
+export default function DailyReportCard({ me, kinds, refreshKey }: { me: string; kinds: Outlet["kind"][]; refreshKey: number }) {
   const day = todayManila();
   const k = (...parts: string[]) => `ibms:${me}:${parts.join(":")}`;
   const [outlets, setOutlets] = useState<Outlet[] | null>(null);
@@ -77,15 +73,20 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
         left.push(item);
         continue;
       }
-      const { error: err } = await core().rpc("submit_vendor_report", {
-        p_client_id: item.client_id,
-        p_location_id: item.location_id,
-        p_report_date: item.report_date,
-        p_lines: item.lines,
-        p_cash: item.cash,
-        p_gcash: item.gcash,
-        p_concerns: item.concerns,
-      });
+      const { error: err } = await sendOnce(
+        item.client_id,
+        "core.submit_vendor_report",
+        {
+          p_client_id: item.client_id,
+          p_location_id: item.location_id,
+          p_report_date: item.report_date,
+          p_lines: item.lines,
+          p_cash: item.cash,
+          p_gcash: item.gcash,
+          p_concerns: item.concerns,
+        },
+        item.role_id,
+      );
       if (err && shouldRetry(err)) {
         setOffline(true);
         stop = true;
@@ -103,12 +104,16 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
 
   /** The person's vendor stock or kiosks: the server's list, or the saved one when offline. */
   const load = useCallback(async () => {
-    const cached = (await read<Outlet[]>(`ibms:${me}:outlets`)) ?? [];
+    if (!kinds.length) {
+      setOutlets([]);
+      return [];
+    }
+    const cached = ((await read<Outlet[]>(`ibms:${me}:outlets`)) ?? []).filter((x) => kinds.includes(x.kind));
     const o = await core()
       .from("v_inventory_locations")
       .select("id,name,kind")
       .eq("is_active", true)
-      .in("kind", ["vendor", "kiosk"])
+      .in("kind", kinds)
       .or(`employee_id.eq.${me},attendant_id.eq.${me}`)
       .order("name");
     if (o.error) {
@@ -121,7 +126,7 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
     await write(`ibms:${me}:outlets`, list);
     setOutlets(list);
     return list;
-  }, [me]);
+  }, [me, kinds]);
 
   const loadDay = useCallback(
     async (loc: Outlet) => {
@@ -193,7 +198,7 @@ export default function DailyReportCard({ me, refreshKey }: { me: string; refres
   async function send() {
     if (!outlet || !rows) return;
     setBusy(true);
-    const box = [...((await read<Outgoing[]>(k("outbox"))) ?? []), toOutgoing(newId(), outlet.id, day, rows, draft)];
+    const box = [...((await read<Outgoing[]>(k("outbox"))) ?? []), { ...toOutgoing(newId(), outlet.id, day, rows, draft), role_id: activeRoleId() }];
     await write(k("outbox"), box);
     setOutbox(box);
     await refresh();

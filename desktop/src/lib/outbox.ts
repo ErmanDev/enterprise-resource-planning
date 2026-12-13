@@ -12,6 +12,7 @@ export type OfflineFn =
   | "core.start_conversation" | "core.submit_concern" | "core.reply_to_concern"
   | "core.report_equipment_problem" | "core.record_sale" | "core.record_return"
   | "core.submit_branch_report" | "core.record_stock" | "core.record_count" | "core.receive_delivery"
+  | "core.reject_delivery" | "core.allocate_to_vendor"
   | "core.record_collection" | "core.record_branch_remittance" | "core.turn_over_collection" | "core.submit_expense"
   | "hr.clock_in" | "hr.clock_out" | "hr.record_attendance" | "hr.update_task";
 
@@ -22,6 +23,8 @@ export interface Op {
   /** What the person did, in their words: "Sale ₱120.00", "Clock in". */
   label: string;
   at: string;
+  /** For people with several roles: the one this was done in. The server applies and records it under that role. */
+  roleId?: string | null;
 }
 export interface FailedOp extends Op {
   error: string;
@@ -38,6 +41,7 @@ export interface SyncStatus {
 type Outcome = { result: unknown } | { error: string };
 
 let userId: string | null = null;
+let roleId: string | null = null;
 let canSend = false;
 let chain: Promise<void> = Promise.resolve();
 let syncing = false;
@@ -80,8 +84,9 @@ export function onSynced(fn: () => void): () => void {
  * Who is signed in, and whether there is a live login to send with. Offline
  * sign-in has none until the connection is back, so changes just wait.
  */
-export function setOutboxUser(id: string | null, liveSession: boolean) {
+export function setOutboxUser(id: string | null, liveSession: boolean, role: string | null) {
   userId = id;
+  roleId = role;
   canSend = Boolean(id) && liveSession;
   emit();
   if (canSend) void flush();
@@ -93,7 +98,7 @@ async function runFlush() {
   emit();
   let sent = 0;
   for (const op of read<Op>("outbox")) {
-    const res = await core().rpc("run_once", { p_op_id: op.id, p_fn: op.fn, p_args: op.args });
+    const res = await core().rpc("run_once", { p_op_id: op.id, p_fn: op.fn, p_args: op.args, ...(op.roleId && { p_role_id: op.roleId }) });
     if (res.error && isNetworkError(res.error)) break; // still offline: keep it and the rest, in order
     // Read again before writing: a change saved meanwhile must not be lost.
     write("outbox", read<Op>("outbox").filter((o) => o.id !== op.id));
@@ -128,7 +133,7 @@ export async function save<T = unknown>(
   label: string,
 ): Promise<{ data: T | null; error: { message: string } | null; queued: boolean }> {
   if (!userId) return { data: null, error: { message: "Not signed in" }, queued: false };
-  const op: Op = { id: crypto.randomUUID(), fn, args, label, at: new Date().toISOString() };
+  const op: Op = { id: crypto.randomUUID(), fn, args, label, at: new Date().toISOString(), roleId };
   write("outbox", [...read<Op>("outbox"), op]);
   emit();
   await flush();
