@@ -94,8 +94,8 @@ begin
   if not pg_temp.refused(format('select core.dispatch_out(%L)', d.id)) then
     raise exception 'FAIL: a delivery leaves once';
   end if;
-  if not pg_temp.refused(format('select core.cancel_delivery(%L, ''Changed mind'')', d.id)) then
-    raise exception 'FAIL: a delivery on the road can''t be cancelled';
+  if not pg_temp.refused(format('select core.cancel_delivery(%L, '' '')', d.id)) then
+    raise exception 'FAIL: cancelling a delivery on the road needs a reason';
   end if;
 
   -- Not enough stock: assigned fine, refused at dispatch with what's on hand
@@ -123,9 +123,9 @@ begin
                                 current_setting('test.whstaff_emp'), pg_temp.today())) then
     raise exception 'FAIL: only a delivery driver can be assigned';
   end if;
-  if not pg_temp.refused(format('select core.assign_delivery(%L, %L, %L, %L, pg_temp.balut(5))', current_setting('test.valstore'), current_setting('test.kalstore'),
+  if not pg_temp.refused(format('select core.assign_delivery(%L, %L, %L, %L, pg_temp.balut(5))', (select id from core.inventory_locations where kind = 'vendor' limit 1), current_setting('test.kalstore'),
                                 current_setting('test.driver'), pg_temp.today())) then
-    raise exception 'FAIL: deliveries leave from a warehouse, cooking or production area';
+    raise exception 'FAIL: deliveries leave from a warehouse, cooking or production area, or a branch store';
   end if;
   if not pg_temp.refused(format('select core.assign_delivery(%L, %L, %L, %L, pg_temp.balut(5))', current_setting('test.cookarea'), current_setting('test.kalstore'),
                                 current_setting('test.driver'), pg_temp.today() - 1)) then
@@ -152,15 +152,16 @@ reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'mgr', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if (select count(*) from core.v_dispatches) <> 3 or exists (select 1 from core.v_dispatches where to_name = 'Kalilangan store') then
-    raise exception 'FAIL: the Valencia manager sees the 3 deliveries to Valencia only';
+  if (select count(*) from core.v_dispatches where to_name = 'Valencia store' and created_at >= now()) <> 2
+     or exists (select 1 from core.v_dispatches where to_name = 'Kalilangan store') then
+    raise exception 'FAIL: the Valencia manager sees the deliveries to Valencia only';
   end if;
 end $$;
 reset role;
 select set_config('request.jwt.claims', json_build_object('sub', :'whstaff', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin
-  if (select count(*) from core.v_dispatches) <> 5 then
+  if (select count(*) from core.v_dispatches) <> 9 then
     raise exception 'FAIL: warehouse staff see every delivery';
   end if;
   if not pg_temp.refused(format('select core.assign_delivery(%L, %L, %L, %L, pg_temp.balut(5))', current_setting('test.cookarea'), current_setting('test.kalstore'),

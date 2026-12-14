@@ -19,13 +19,14 @@ interface Arriving {
 /** Goods on the way to the person's own vendor stock or kiosk: they count them in here. Hidden when nothing is coming. */
 export default function ReceiveCard({ outlets, refreshKey, onReceived }: { outlets: Outlet[]; refreshKey: number; onReceived: () => void }) {
   const [rows, setRows] = useState<Arriving[]>([]);
-  const [queued, setQueued] = useState<string[]>([]); // deliveries counted in offline, not sent yet
+  const [queued, setQueued] = useState<string[]>([]); // deliveries counted in or rejected offline, not sent yet
   const [error, setError] = useState<string | null>(null);
   const ids = outlets.map((o) => o.id).join(",");
 
   const load = useCallback(async () => {
     // Before the server read, which takes several seconds to give up without internet.
-    setQueued((await waiting("core.receive_delivery")).map((o) => o.args.p_dispatch_id as string));
+    const ops = [...(await waiting("core.receive_delivery")), ...(await waiting("core.reject_delivery"))];
+    setQueued(ops.map((o) => o.args.p_dispatch_id as string));
     const d = await cached("arriving", () =>
       core()
         .from("v_dispatches")
@@ -67,6 +68,7 @@ export default function ReceiveCard({ outlets, refreshKey, onReceived }: { outle
 function Delivery({ d, queued, onDone }: { d: Arriving; queued: boolean; onDone: () => Promise<void> }) {
   const [got, setGot] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
+  const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const count = (id: string) => got[id] ?? "";
@@ -88,6 +90,15 @@ function Delivery({ d, queued, onDone }: { d: Arriving; queued: boolean; onDone:
     await onDone();
   }
 
+  async function reject() {
+    setBusy(true);
+    setError(null);
+    const { error } = await save("core.reject_delivery", { p_dispatch_id: d.id, p_reason: note.trim() }, `Rejected ${d.ref_no}`);
+    setBusy(false);
+    if (error) return setError(error.message);
+    await onDone();
+  }
+
   return (
     <View style={s.row}>
       <Text style={s.name}>
@@ -99,7 +110,21 @@ function Delivery({ d, queued, onDone }: { d: Arriving; queued: boolean; onDone:
         {d.released_by ? ` · released by ${d.released_by}` : ""}
       </Text>
       {queued ? (
-        <Text style={s.waiting}>Counted in on this phone · waiting to send</Text>
+        <Text style={s.waiting}>Answered on this phone · waiting to send</Text>
+      ) : rejecting ? (
+        <>
+          <Text style={s.small}>{`${d.lines.map((l) => `${l.qty} ${l.product_name}`).join(", ")} will go back to ${d.from_name}. Nothing is added to your stock.`}</Text>
+          <Field label="Why are you rejecting it?" value={note} onChangeText={setNote} />
+          {error && <ErrorText>{error}</ErrorText>}
+          <View style={s.actions}>
+            <View style={{ flex: 1 }}>
+              <Button label="Go back" disabled={busy} onPress={() => setRejecting(false)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Reject all" variant="danger" busy={busy} disabled={!note.trim()} onPress={() => void reject()} />
+            </View>
+          </View>
+        </>
       ) : (
         <>
           {d.lines.map((l) => (
@@ -115,6 +140,7 @@ function Delivery({ d, queued, onDone }: { d: Arriving; queued: boolean; onDone:
           {short > 0 && <Field label={`${short} missing. What happened?`} value={note} onChangeText={setNote} />}
           {error && <ErrorText>{error}</ErrorText>}
           <Button label="Confirm received" variant="primary" busy={busy} disabled={!ready} onPress={() => void confirm()} />
+          <Button label="Reject the delivery" disabled={busy} onPress={() => setRejecting(true)} />
         </>
       )}
     </View>
@@ -123,6 +149,7 @@ function Delivery({ d, queued, onDone }: { d: Arriving; queued: boolean; onDone:
 
 const s = StyleSheet.create({
   row: { gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: color.line },
+  actions: { flexDirection: "row", gap: 8 },
   name: { fontSize: 16, fontWeight: "600", color: color.text },
   small: { fontSize: 13, color: color.muted },
   danger: { fontSize: 14, color: color.danger, fontWeight: "600" },

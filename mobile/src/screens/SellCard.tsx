@@ -23,9 +23,10 @@ const write = (k: string, v: unknown) => AsyncStorage.setItem(k, JSON.stringify(
 /**
  * The kiosk register. Works offline: products and prices are kept from the
  * last time the phone was online, and sales wait on the phone until they
- * can be sent (always before the day's report).
+ * can be sent (always before the day's report). Hidden unless the person is
+ * working as Kiosk Attendant (`active`), but still sends what is waiting.
  */
-export default function SellCard({ me, refreshKey, onSold }: { me: string; refreshKey: number; onSold: () => void }) {
+export default function SellCard({ me, active, refreshKey, onSold }: { me: string; active: boolean; refreshKey: number; onSold: () => void }) {
   const [kiosk, setKiosk] = useState<Kiosk | null>(null);
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
     const flushed = await flushSales(me);
     setWaiting(flushed.left);
     if (flushed.refused.length) setError(flushed.refused.join("\n"));
+    if (!active) return;
 
     const key = (...parts: string[]) => `ibms:${me}:${parts.join(":")}`;
     const o = await core().from("v_inventory_locations").select("id,name").eq("is_active", true).eq("kind", "kiosk").eq("attendant_id", me).order("name").limit(1);
@@ -80,7 +82,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
     await write(key("pos", mine.id), { rows: p.data, at });
     const d = t.data as { sales: number; total: number; refunded: number };
     setToday({ sales: d.sales, total: Number(d.total), refunded: Number(d.refunded) });
-  }, [me]);
+  }, [me, active]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- refresh() only sets state after its awaits
@@ -97,7 +99,7 @@ export default function SellCard({ me, refreshKey, onSold }: { me: string; refre
     };
   }, [refresh, waiting.length]);
 
-  if (!kiosk) return null;
+  if (!kiosk) return error ? <ErrorText>{error}</ErrorText> : null;
 
   const left = leftToSell(products, waiting, kiosk.id);
   const total = cartTotal(products, cart);

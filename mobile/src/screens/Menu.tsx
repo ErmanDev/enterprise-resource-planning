@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import type { MyRole } from "../lib/auth";
 import { core } from "../lib/supabase";
-import { color } from "../ui";
+import { color, ErrorText } from "../ui";
 
 export type Section = "home" | "approvals" | "remittance" | "messages" | "concerns" | "equipment";
 
@@ -47,7 +48,41 @@ export function useMenuCounts(refreshKey: number): Counts {
   return counts;
 }
 
-/** Slide-in menu from the left: switches what Home shows, and holds Sign out. */
+/** People with several roles switch here, without signing out. Home starts over in the new role. */
+function RoleSwitch({ roles, onRole }: { roles: MyRole[]; onRole: (id: string) => Promise<string | null> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function pick(id: string) {
+    setBusy(id);
+    const err = await onRole(id);
+    setError(err);
+    setBusy(null);
+  }
+
+  return (
+    <View style={s.roles} accessibilityRole="radiogroup">
+      <Text style={[s.detail, { paddingHorizontal: 12 }]}>Working as</Text>
+      {roles.map((r) => (
+        <Pressable
+          key={r.role_id}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: r.is_chosen, disabled: busy !== null }}
+          disabled={busy !== null || r.is_chosen}
+          onPress={() => void pick(r.role_id)}
+          style={({ pressed }) => [s.item, pressed && { backgroundColor: color.page }]}
+        >
+          <View style={[s.radio, r.is_chosen && s.radioOn]} />
+          <Text style={[s.itemText, r.is_chosen && s.itemTextOn]}>{r.name}</Text>
+          {busy === r.role_id && <ActivityIndicator color={color.brand} />}
+        </Pressable>
+      ))}
+      {error && <ErrorText>{error}</ErrorText>}
+    </View>
+  );
+}
+
+/** Slide-in menu from the left: switches what Home shows, the role in use, and holds Sign out. */
 export function Menu({
   open,
   onClose,
@@ -57,6 +92,8 @@ export function Menu({
   onPick,
   name,
   detail,
+  roles,
+  onRole,
   onSignOut,
 }: {
   open: boolean;
@@ -67,6 +104,8 @@ export function Menu({
   onPick: (s: Section) => void;
   name: string;
   detail: string;
+  roles: MyRole[];
+  onRole: (id: string) => Promise<string | null>;
   onSignOut: () => void;
 }) {
   return (
@@ -77,7 +116,7 @@ export function Menu({
             <Text style={s.name}>{name}</Text>
             <Text style={s.detail}>{detail}</Text>
           </View>
-          <View style={{ flex: 1 }}>
+          <ScrollView style={{ flex: 1 }}>
             {sections.map((sec) => {
               const on = sec === current;
               const n = counts[sec] ?? 0;
@@ -98,7 +137,8 @@ export function Menu({
                 </Pressable>
               );
             })}
-          </View>
+            {roles.length > 1 && <RoleSwitch roles={roles} onRole={onRole} />}
+          </ScrollView>
           <Pressable accessibilityRole="button" onPress={onSignOut} style={({ pressed }) => [s.item, s.signOut, pressed && { backgroundColor: color.page }]}>
             <Text style={[s.itemText, { color: color.danger }]}>Sign out</Text>
           </Pressable>
@@ -125,5 +165,8 @@ const s = StyleSheet.create({
   itemTextOn: { color: color.brand, fontWeight: "700" },
   badge: { minWidth: 24, height: 24, borderRadius: 12, paddingHorizontal: 7, backgroundColor: color.brand, alignItems: "center", justifyContent: "center" },
   badgeText: { color: color.white, fontSize: 13, fontWeight: "700" },
+  roles: { marginTop: 8, paddingTop: 12, paddingHorizontal: 0, borderTopWidth: 1, borderTopColor: color.line },
+  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: color.border },
+  radioOn: { borderWidth: 6, borderColor: color.brand },
   signOut: { borderTopWidth: 1, borderTopColor: color.line, borderRadius: 0, marginTop: 8 },
 });

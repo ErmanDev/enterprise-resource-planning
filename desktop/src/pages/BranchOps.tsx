@@ -3,6 +3,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { blankToNull, Button, Field, Input, Select, Textarea } from "../components/form";
 import { BranchPerformance } from "../components/branch/Performance";
 import { BranchToday } from "../components/branch/Today";
+import { Accountability } from "../components/stock/Accountability";
 import { ExportButton } from "../components/ExportButton";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
@@ -20,6 +21,7 @@ const diffClass = (n: number) => (n < 0 ? "text-red-700" : n > 0 ? "text-amber-7
 const tabs = [
   { key: "reports", label: "Daily reports" },
   { key: "today", label: "Staff & stock" },
+  { key: "accountability", label: "Stock accountability" },
   { key: "performance", label: "Performance" },
 ];
 
@@ -52,9 +54,16 @@ export default function BranchOps() {
       <Tabs tabs={tabs} tab={tab} onTab={setTab} />
       {tab === "reports" && <DailyReports />}
       {tab === "today" && (branchId ? <BranchToday branchId={branchId} /> : <p className="text-sm text-stone-500">No branch to show.</p>)}
+      {tab === "accountability" && <StoreAccountability />}
       {tab === "performance" && <BranchPerformance />}
     </div>
   );
+}
+
+function StoreAccountability() {
+  const { canFor } = useAuth();
+  const stores = (useLocations().data ?? []).filter((l) => l.kind === "branch_store" && canFor("stock.view", l.branch_id));
+  return <Accountability kinds={["branch_store"]} places={stores} />;
 }
 
 function DailyReports() {

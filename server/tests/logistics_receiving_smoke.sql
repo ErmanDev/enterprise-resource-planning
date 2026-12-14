@@ -17,7 +17,7 @@ select id as kalstore from core.inventory_locations where name = 'Kalilangan sto
 select id as kalkiosk from core.inventory_locations where name = 'Kalilangan public market kiosk' \gset
 select id as cookarea from core.inventory_locations where name = 'Cooking area' \gset
 select id as balut    from core.products where name = 'Cooked balut' \gset
-select id as dsp1 from core.dispatches where ref_no = 'DSP-0001' \gset
+select id as dsp1 from core.dispatches where status = 'dispatched' \gset
 select id as kiosk_report from core.vendor_reports where location_id = :'kalkiosk' order by report_date desc limit 1 \gset
 select set_config('test.kalstore', :'kalstore', false), set_config('test.balut', :'balut', false), set_config('test.dsp1', :'dsp1', false),
        set_config('test.report', :'kiosk_report', false), set_config('test.driver', :'driver', false), set_config('test.cookarea', :'cookarea', false);
@@ -60,7 +60,7 @@ begin
 end $$;
 reset role;
 
--- 2. Receiving DSP-0001 (40 cooked balut on the road to Kalilangan)
+-- 2. Receiving the seeded delivery (40 cooked balut on the road to Kalilangan)
 select set_config('request.jwt.claims', json_build_object('sub', :'driver_user', 'role', 'authenticated')::text, false);
 set role authenticated;
 do $$ begin

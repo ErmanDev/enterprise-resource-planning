@@ -432,13 +432,13 @@ const D = "Desktop", P = "Phone", DP = "Desktop + phone";
 const useFor = {
   ceo: [DP, "Everything; approvals and dashboards; approve on the phone too"],
   hr: [D, "Employees, approvals, attendance, logins"],
-  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, issue stock to vendors, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low, resolve the ice box once approved; Communication: post to Valencia, answer Mario's late-eggs concern, the Valencia team group"],
+  branch_manager: [D, "Branch operations: close today at the Valencia store, staff & stock, performance; Sales: ring up a sale or take a return; staff, attendance, stock, counts, send stock to vendors or another branch (Logistics), stock accountability, collections; Expenses: record one for Valencia; Equipment & supplies: the scale needs repair, egg trays are low, resolve the ice box once approved; Communication: post to Valencia, answer Mario's late-eggs concern, the Valencia team group"],
   coo: [D, "Same areas as the CEO; Equipment & supplies → Reports: approve or turn down the Valencia ice box replacement"],
   system_admin: [D, "Branches & setup, roles and permissions"],
-  production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Costs: what each batch cost; Stock (view)"],
+  production_supervisor: [D, "Production: incubators, load eggs, candle, harvest BAT-0001, recovery per supplier; Stock (view); Logistics: prepare and release dispatches, release wholesale orders, dispatch report"],
   procurement_supervisor: [D, "Suppliers: agreed prices per egg, deliveries, supplier performance; Production (view)"],
   warehouse_supervisor: [D, "Logistics: assign and dispatch deliveries, vehicles; Wholesale: customers, deliver WSO-0002; Suppliers: receive eggs; Stock: record, transfer, adjust, count; Equipment & supplies: register, dispose"],
-  head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; collections (view)"],
+  head_of_vendors: [D, "Vendors & kiosks: daily reports, performance, selling areas; allocate stock to a vendor, allocation history, accountability; collections (view)"],
   finance_supervisor: [D, "Collections: settle the kiosk's ₱64 shortage, print a vendor statement; Expenses: approve the diesel and firewood, Budget tab (head-office electricity is over); Costs & profit: product costs, profit by branch and product, rates"],
   finance_staff: [D, "Collections: record money received, see what's short, turn over money drivers picked up; Wholesale: record what Malaybalay pays"],
   production_staff: [DP, "Desktop: load eggs, candle, harvest a batch · Phone: clock in/out, tasks"],
@@ -447,7 +447,7 @@ const useFor = {
   warehouse_staff: [DP, "Desktop: record and count stock · Phone: clock in/out, tasks"],
   kiosk_attendant: [P, "Sell at the kiosk (works offline), returns, daily report, clock in/out, tasks"],
   vendor: [P, "Today's report (works offline), clock in/out, tasks; acknowledge Valencia's thank-you; follow the ice box report; read the CEO's message; follow the late-eggs concern"],
-  delivery_driver: [P, "My deliveries (DSP-0001 to Kalilangan); record money picked up from the Kalilangan kiosk; clock in/out, tasks"],
+  delivery_driver: [P, "My deliveries (40 cooked balut to Kalilangan); record money picked up from the Kalilangan kiosk; clock in/out, tasks"],
 };
 const accounts = [
   { role: "CEO", name: "Juan Dela Cruz", login: logins.ceo, branch: "All", use: useFor.ceo },
@@ -467,7 +467,19 @@ for (const [i, [code, first, last, position, deptCode, branchName]] of roleStaff
   await link(p.id, await createLogin(loginFor(code)));
   accounts.push({ role: roleName[code], name: `${first} ${last}`, login: loginFor(code), branch: branchName ?? "All", use: useFor[code] });
 }
-console.log(`✓ ${roleStaff.length} more staff, so every role has a login (${accounts.length} logins)`);
+// One account with two roles: after signing in, Nina chooses which one she works as, and can switch.
+{
+  const login = "two.roles@demo.local";
+  const p = await register(hr, { first: "Nina", last: "Flores", position: "Production and Vendor Supervisor", dept: "PROD", mobile: "09170000199", email: login });
+  await approve(ceo, p.accountRequest);
+  for (const code of ["production_supervisor", "head_of_vendors"]) await approve(ceo, await submit(hr, p.id, "role_grant", { role_id: role[code], branch_id: null }));
+  await link(p.id, await createLogin(login));
+  accounts.push({
+    role: "Production Supervisor + Head of Vendors", name: "Nina Flores", login, branch: "All",
+    use: [DP, "Choose a role after signing in, then switch at the bottom of the menu. As Production Supervisor: Logistics. As Head of Vendors: Vendors & kiosks → Allocations"],
+  });
+}
+console.log(`✓ ${roleStaff.length + 1} more staff, so every role has a login, and one has two roles (${accounts.length} logins)`);
 
 // ---- 13. Suppliers (added by the procurement supervisor) -------------------------
 const procurement = await signedIn(loginFor("procurement_supervisor"));
@@ -502,11 +514,27 @@ await stock(warehouse, "opening", "Cooking area", -1, [["Cooked balut", 60]]);
 await stock(ceo, "opening", "Kalilangan store", -1, [["Cooked balut", 90], ["Penoy", 25]]);
 await stock(bm, "opening", "Valencia store", -1, [["Cooked balut", 150], ["Penoy", 40]]);
 await stock(warehouse, "receipt", "Main warehouse", 0, [["Fresh duck egg", 600]], "Morning delivery");
-await stock(warehouse, "transfer", "Cooking area", 0, [["Cooked balut", 40]], null, "Valencia store");
+// Goods for another place: released by one person, counted in by another.
+const send = async (from, receiver, where, to, lines) => {
+  const items = lines.map(([name, qty]) => ({ product_id: prd[name], qty }));
+  const d = must(
+    await from.schema("core").rpc("assign_delivery", {
+      p_from_location_id: loc[where], p_to_location_id: loc[to], p_driver_id: null, p_planned_on: manilaDay(0), p_lines: items,
+    }),
+    `delivery to ${to}`,
+  );
+  must(await from.schema("core").rpc("dispatch_out", { p_dispatch_id: d.id }), `dispatch to ${to}`);
+  if (!receiver) return;
+  must(
+    await receiver.schema("core").rpc("receive_delivery", { p_dispatch_id: d.id, p_lines: items.map((x) => ({ product_id: x.product_id, received: x.qty })) }),
+    `receive at ${to}`,
+  );
+};
+await send(warehouse, bm, "Cooking area", "Valencia store", [["Cooked balut", 40]]);
 await stock(bm, "damage", "Valencia store", 0, [["Cooked balut", 3]], "Cracked while unloading");
 await stock(bm, "return", "Valencia store", 0, [["Penoy", 10]], "Unsold at closing", "Main warehouse");
 await stock(warehouse, "adjustment", "Main warehouse", 0, [["Raw balut", -2]], "Recount: two fewer than the opening count");
-console.log("✓ Stock: 4 opening counts, 1 receipt, 1 transfer, 1 damage, 1 return, 1 adjustment");
+console.log("✓ Stock: 4 opening counts, 1 receipt, 1 delivery, 1 damage, 1 return, 1 adjustment");
 must(
   await bm.schema("core").rpc("record_count", {
     p_location_id: loc["Valencia store"],
@@ -533,13 +561,14 @@ const outlet = async (where, area, attendant = null) =>
 await outlet("Ana Lopez (vendor)", "Poblacion, along the national highway");
 await outlet("Mario Castro (vendor)", "Valencia public plaza, evenings");
 await outlet("Kalilangan public market kiosk", "Public market, stall 12", await staffId("kiosk_attendant"));
-await stock(bm, "transfer", "Valencia store", 0, [["Cooked balut", 50], ["Penoy", 10]], null, "Mario Castro (vendor)");
-await stock(bm, "transfer", "Valencia store", 0, [["Cooked balut", 40]], null, "Ana Lopez (vendor)");
-await stock(ceo, "transfer", "Kalilangan store", 0, [["Cooked balut", 30], ["Penoy", 10]], null, "Kalilangan public market kiosk");
-console.log("✓ Vendors & kiosks: 2 vendors and 1 kiosk with selling areas, morning stock issued to each");
+const vendor = await signedIn(loginFor("vendor"));
+const attendant = await signedIn(loginFor("kiosk_attendant"));
+await send(headOfVendors, vendor, "Valencia store", "Mario Castro (vendor)", [["Cooked balut", 50], ["Penoy", 10]]);
+await send(headOfVendors, bm, "Valencia store", "Ana Lopez (vendor)", [["Cooked balut", 40]]); // Ana has no login, so her manager confirms
+await send(headOfVendors, attendant, "Kalilangan store", "Kalilangan public market kiosk", [["Cooked balut", 30], ["Penoy", 10]]);
+console.log("✓ Vendors & kiosks: 2 vendors and 1 kiosk with selling areas, morning stock allocated to each and confirmed");
 
 // ---- 16. Daily report from the kiosk (Mario's is left for the phone demo) ----------
-const attendant = await signedIn(loginFor("kiosk_attendant"));
 must(
   await attendant.schema("core").rpc("submit_vendor_report", {
     p_client_id: crypto.randomUUID(), p_location_id: loc["Kalilangan public market kiosk"], p_report_date: manilaDay(0),
@@ -821,7 +850,6 @@ console.log("✓ Budgets for this month (head-office electricity ₱3,000, spent
 
 // ---- 27. Announcements and equipment reports ---------------------------------------
 const coo = await signedIn(loginFor("coo"));
-const vendor = await signedIn(loginFor("vendor"));
 const announce = async (client, kind, title, body, branchName = null, deptCode = null) =>
   must(
     await client.schema("core").rpc("post_announcement", {

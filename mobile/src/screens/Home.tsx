@@ -3,7 +3,7 @@ import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { cached } from "../lib/cached";
-import { myOutlets, type Outlet } from "../lib/outlets";
+import { myOutlets, outletKinds, type Outlet } from "../lib/outlets";
 import { onSynced, save, waiting, type Op } from "../lib/outbox";
 import { hr } from "../lib/supabase";
 import { clockTime, shortDate, todayManila } from "../lib/time";
@@ -59,7 +59,8 @@ interface TaskRow {
 
 /** Everything a staff member does on the phone: announcements, the vendor daily report, clock in/out, open tasks, messages, concerns and equipment problems. */
 export default function Home() {
-  const { profile, canApprove, signOut } = useAuth();
+  const { profile, canApprove, roles, role, chooseRole, signOut } = useAuth();
+  const kinds = outletKinds(role);
   const me = profile?.employee_id;
   const [attendance, setAttendance] = useState<AttendanceRow[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -96,7 +97,7 @@ export default function Home() {
     ]);
     const err = a.error ?? t.error ?? o.error;
     setError(err ? err.message : null);
-    if (o.data) setOutlets(o.data);
+    if (o.data) setOutlets(o.data.filter((x) => kinds.includes(x.kind)));
     if (a.data) setAttendance(a.data as AttendanceRow[]);
     setClockOps({ in: ins.at(-1), out: outs.at(-1) });
     if (t.data) {
@@ -109,7 +110,7 @@ export default function Home() {
       );
     }
     setLoading(false);
-  }, [me]);
+  }, [me, kinds]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load() only sets state after its await
@@ -155,7 +156,8 @@ export default function Home() {
     );
   }
 
-  const detail = `${profile.position_title ?? ""}${profile.branch_name ? ` · ${profile.branch_name}` : ""}`;
+  // With several roles, the one in use is what matters; otherwise the job title.
+  const detail = [roles.length > 1 ? `Working as ${role?.name}` : profile.position_title, profile.branch_name].filter(Boolean).join(" · ");
   const sections: Section[] = ["home", ...(canApprove ? (["approvals"] as const) : []), ...(outlets.length ? (["remittance"] as const) : []), "messages", "concerns", "equipment"];
   const open = attendance.find((r) => r.time_in && !r.time_out);
   const today = attendance.find((r) => r.work_date === todayManila());
@@ -189,9 +191,9 @@ export default function Home() {
 
             {outlets.length > 0 && <ReceiveCard outlets={outlets} refreshKey={refreshKey} onReceived={() => setRefreshKey((k) => k + 1)} />}
 
-            {me && <SellCard me={me} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
+            {me && <SellCard me={me} active={kinds.includes("kiosk")} refreshKey={refreshKey} onSold={() => setRefreshKey((k) => k + 1)} />}
 
-            {me && <DailyReportCard me={me} refreshKey={refreshKey} />}
+            {me && <DailyReportCard me={me} kinds={kinds} refreshKey={refreshKey} />}
 
             {outlets.length > 0 && <DeductionsCard outlets={outlets} refreshKey={refreshKey} />}
 
@@ -295,6 +297,8 @@ export default function Home() {
           setMenuOpen(false);
           setRefreshKey((k) => k + 1);
         }}
+        roles={roles}
+        onRole={chooseRole}
         onSignOut={() => {
           setMenuOpen(false);
           void signOut();

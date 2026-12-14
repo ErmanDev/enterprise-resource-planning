@@ -47,11 +47,12 @@ create function pg_temp.on_hand(loc text, prd text) returns integer language sql
 $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
--- Stock for the test kiosk, issued by the CEO from the Kalilangan store.
+-- Stock for the test kiosk, allocated by the CEO from the Kalilangan store and confirmed by the attendant.
 select set_config('request.jwt.claims', json_build_object('sub', :'ceo', 'role', 'authenticated')::text, false);
 set role authenticated;
-select core.record_stock('transfer', :'kal_store', (core.manila_now())::date,
-  jsonb_build_array(jsonb_build_object('product_id', :'balut', 'qty', 10)), null, :'tkiosk') is not null as issued \gset
+select (core.allocate_to_vendor(:'kal_store', :'tkiosk', jsonb_build_array(jsonb_build_object('product_id', :'balut', 'qty', 10)))).id as issued \gset
+select set_config('request.jwt.claims', json_build_object('sub', :'att', 'role', 'authenticated')::text, false);
+select (core.receive_delivery(:'issued', jsonb_build_array(jsonb_build_object('product_id', :'balut', 'received', 10)))).status \gset
 reset role;
 
 -- 1. Valencia manager at the store counter

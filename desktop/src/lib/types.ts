@@ -28,6 +28,17 @@ export interface MyPermission {
   branch_id: string | null;
 }
 
+/** A role assigned to me. With several, one is chosen per sign-in and only its permissions apply. */
+export interface MyRole {
+  role_id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  /** Where the role applies; null = company-wide. */
+  branches: string | null;
+  is_chosen: boolean;
+}
+
 export interface DashboardCounts {
   employees_active: number;
   employees_pending: number;

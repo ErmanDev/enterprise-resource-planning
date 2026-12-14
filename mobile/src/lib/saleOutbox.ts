@@ -1,8 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { shouldRetry } from "./report";
 import type { OutgoingSale } from "./sale";
-import { refreshStatus } from "./outbox";
-import { core } from "./supabase";
+import { activeRoleId, refreshStatus, sendOnce } from "./outbox";
 
 // Kept per person, so a shared phone never mixes attendants.
 const key = (me: string) => `ibms:${me}:sales-outbox`;
@@ -13,7 +12,7 @@ export async function waitingSales(me: string): Promise<OutgoingSale[]> {
 }
 
 export async function queueSale(me: string, sale: OutgoingSale) {
-  await AsyncStorage.setItem(key(me), JSON.stringify([...(await waitingSales(me)), sale]));
+  await AsyncStorage.setItem(key(me), JSON.stringify([...(await waitingSales(me)), { ...sale, role_id: activeRoleId() }]));
   refreshStatus();
 }
 
@@ -28,14 +27,12 @@ export async function flushSales(me: string): Promise<{ left: OutgoingSale[]; re
   const refused: string[] = [];
   let offline = false;
   for (const s of await waitingSales(me)) {
-    const { error } = await core().rpc("record_sale", {
-      p_client_id: s.client_id,
-      p_location_id: s.location_id,
-      p_lines: s.lines,
-      p_cash: s.cash,
-      p_gcash: s.gcash,
-      p_sold_at: s.sold_at,
-    });
+    const { error } = await sendOnce(
+      s.client_id,
+      "core.record_sale",
+      { p_client_id: s.client_id, p_location_id: s.location_id, p_lines: s.lines, p_cash: s.cash, p_gcash: s.gcash, p_sold_at: s.sold_at },
+      s.role_id,
+    );
     if (error && shouldRetry(error)) {
       offline = true;
       break;

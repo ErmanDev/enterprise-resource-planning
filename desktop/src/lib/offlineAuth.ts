@@ -15,6 +15,8 @@ export interface OfflineIdentity<P = unknown, Perm = unknown> {
   email: string;
   profile: P;
   permissions: Perm[];
+  /** With the one last worked as marked; offline the person carries on in it. */
+  roles?: unknown[];
 }
 
 interface Vault {

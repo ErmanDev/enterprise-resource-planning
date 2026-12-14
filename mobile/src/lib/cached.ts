@@ -6,9 +6,9 @@ import { isNetworkError } from "./net";
 
 let owner: string | null = null;
 
-/** Set to the signed-in person (or null), so a shared phone never shows one person's data to another. */
-export const setCacheOwner = (userId: string | null) => {
-  owner = userId;
+/** Set to the signed-in person and, with several roles, the active one (or null), so nothing seen as one is shown to another. */
+export const setCacheOwner = (key: string | null) => {
+  owner = key;
 };
 
 type Result<T> = { data: T | null; error: { message: string; code?: string | null } | null };

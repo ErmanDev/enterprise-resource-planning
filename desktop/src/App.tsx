@@ -4,9 +4,11 @@ import Layout from "./components/Layout";
 import { useAuth } from "./lib/auth";
 import { isConfigured } from "./lib/supabase";
 import AccountStatus from "./pages/AccountStatus";
+import AuditTrail from "./pages/AuditTrail";
 import Approvals from "./pages/Approvals";
 import Attendance from "./pages/Attendance";
 import ChangePassword from "./pages/ChangePassword";
+import ChooseRole from "./pages/ChooseRole";
 import Dashboard from "./pages/Dashboard";
 import DecisionDetail from "./pages/DecisionDetail";
 import Decisions from "./pages/Decisions";
@@ -37,13 +39,14 @@ import Tasks from "./pages/Tasks";
 import SetupNeeded from "./pages/SetupNeeded";
 
 export default function App() {
-  const { loading, user, profile, mustChangePassword } = useAuth();
+  const { loading, user, profile, mustChangePassword, roles, role } = useAuth();
 
   if (!isConfigured) return <SetupNeeded />;
   if (loading) return <FullScreenSpinner />;
   if (!user) return <Login />;
   if (!profile || profile.status !== "active") return <AccountStatus />;
   if (mustChangePassword) return <ChangePassword forced />;
+  if (roles.length > 1 && !role) return <ChooseRole />;
 
   return (
     <Routes>
@@ -54,6 +57,7 @@ export default function App() {
         <Route path="employees/:id" element={<EmployeeProfile />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="setup" element={<Setup />} />
+        <Route path="audit" element={<AuditTrail />} />
         <Route path="decisions" element={<Decisions />} />
         <Route path="decisions/:id" element={<DecisionDetail />} />
         <Route path="password" element={<ChangePassword />} />

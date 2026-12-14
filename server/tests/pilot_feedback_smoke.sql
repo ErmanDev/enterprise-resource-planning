@@ -225,7 +225,7 @@ begin
   end if;
   select jsonb_agg((l ->> 'left_after')::integer order by at) into v_lines
   from core.v_dispatch_log x, jsonb_array_elements(x.lines) l where receiver in ('Malaybalay Balut Traders', 'Mario Castro (vendor)', 'Valencia store') and l ->> 'product_name' = 'Cooked balut'
-    and x.ref_no not like 'MOV%';
+    and x.ref_no not like 'MOV%' and x.at >= now();   -- not the seeded ones
   if v_lines is distinct from '[1500, 500, 200]' then
     raise exception 'FAIL: left after each dispatch: 1,500, 500, 200; got %', v_lines;
   end if;
@@ -248,15 +248,13 @@ begin
   if (t.wholesale - t0.wholesale, t.vendor - t0.vendor, t.branch - t0.branch, t.other - t0.other) is distinct from (500, 1000, 300, 10) then
     raise exception 'FAIL: by category 500 / 1,000 / 300 / 10; got % (before %)', t, t0;
   end if;
-  -- A plain stock transfer out of the cooking area is a dispatch as well (undone afterwards)
+  -- A plain stock transfer to a vendor would skip the vendor's confirmation
   begin
-  perform core.record_stock('transfer', pg_temp.id('cookarea'), pg_temp.today(), jsonb_build_array(jsonb_build_object('product_id', pg_temp.id('cooked'), 'qty', 20)), null, pg_temp.id('mario'));
-  if (select vendor from core.dispatch_totals(pg_temp.today(), pg_temp.today()) where product_name = 'Cooked balut') <> t.vendor + 20
-     or not exists (select 1 from core.v_dispatch_log where receiver = 'Mario Castro (vendor)' and category = 'vendor' and ref_no like 'MOV%') then
-    raise exception 'FAIL: a direct transfer to a vendor counts as dispatched';
-  end if;
-  raise exception using errcode = 'P0099';
-  exception when sqlstate 'P0099' then null;
+    perform core.record_stock('transfer', pg_temp.id('cookarea'), pg_temp.today(), jsonb_build_array(jsonb_build_object('product_id', pg_temp.id('cooked'), 'qty', 20)), null, pg_temp.id('mario'));
+    raise exception using errcode = 'P0099';
+  exception
+    when sqlstate 'P0099' then raise exception 'FAIL: a direct transfer to a vendor should be refused';
+    when others then null;
   end;
 
   -- Fresh eggs, apart from those in the incubators

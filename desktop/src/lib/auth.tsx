@@ -7,7 +7,7 @@ import { checkNow, isNetworkError, isOnline, onOnlineChange, setLoginPending } f
 import { forgetLogin, refreshLogin, rememberLogin, unlockOffline, withinOfflineWindow, type OfflineIdentity } from "./offlineAuth";
 import { flush, setOutboxUser } from "./outbox";
 import { hr, isConfigured, supabase } from "./supabase";
-import type { MyPermission, MyProfile } from "./types";
+import type { MyPermission, MyProfile, MyRole } from "./types";
 
 interface AuthState {
   loading: boolean;
@@ -20,7 +20,14 @@ interface AuthState {
   /** A message for the sign-in screen (e.g. the password was changed elsewhere). */
   notice: string | null;
   profile: MyProfile | null;
+  /** Of the active role only. */
   permissions: MyPermission[];
+  /** Every role assigned to me. */
+  roles: MyRole[];
+  /** The role I'm working as. Null with several roles and none chosen yet. */
+  role: MyRole | null;
+  /** Work as another of my roles, without signing out. Needs a connection. */
+  chooseRole: (roleId: string) => Promise<string | null>;
   /** Holds the permission anywhere (company-wide or for at least one branch). */
   can: (code: string) => boolean;
   /** Holds the permission company-wide. */
@@ -45,6 +52,7 @@ interface Who {
   email: string;
   profile: MyProfile | null;
   permissions: MyPermission[];
+  roles: MyRole[];
   lastOnlineAt: string;
 }
 
@@ -58,7 +66,11 @@ const readWho = (): Who | null => {
 };
 const writeWho = (w: Who) => localStorage.setItem(WHO, JSON.stringify(w));
 const clearWho = () => localStorage.removeItem(WHO);
-const toIdentity = (w: Who): OfflineIdentity => ({ userId: w.userId, email: w.email, profile: w.profile, permissions: w.permissions });
+const toIdentity = (w: Who): OfflineIdentity => ({ userId: w.userId, email: w.email, profile: w.profile, permissions: w.permissions, roles: w.roles });
+// Details kept by an older version of the app have no roles.
+const chosenRole = (w: Who | null | undefined) => w?.roles?.find((r) => r.is_chosen) ?? null;
+/** Set only for people with several roles: what they see and queue belongs to one of them. */
+const sharedRoleId = (w: Who | null) => ((w?.roles?.length ?? 0) > 1 ? (chosenRole(w)?.role_id ?? "none") : null);
 const mustChange = (s: Session) => s.user.user_metadata?.must_change_password === true;
 
 // Memory only, never written anywhere:
@@ -83,10 +95,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (w: Who | null, isLive: boolean) => {
       live.current = isLive && w !== null;
       whoRef.current = w;
-      await switchCache(queryClient, w?.userId ?? null);
+      const roleId = sharedRoleId(w);
+      await switchCache(queryClient, w && (roleId ? `${w.userId}:${roleId}` : w.userId));
       setWho(w);
       setLoginPending(w !== null && !live.current);
-      setOutboxUser(w?.userId ?? null, live.current);
+      setOutboxUser(w?.userId ?? null, live.current, roleId === "none" ? null : roleId);
     },
     [queryClient],
   );
@@ -94,18 +107,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Name and permissions from the server; the last known ones if it can't be reached. */
   const loadIdentity = useCallback(async (s: Session): Promise<Who> => {
     const email = (s.user.email ?? "").toLowerCase();
-    const [p, perms] = await Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions")]);
-    const err = p.error ?? perms.error;
+    const load = () => Promise.all([hr().rpc("my_profile"), hr().rpc("my_permissions"), hr().rpc("my_roles")]);
+    const cached = whoRef.current ?? readWho();
+    let [p, perms, roles] = await load();
+    // Back from offline: a new sign-in on the server, but the person is still working as the same role.
+    const before = cached?.userId === s.user.id ? chosenRole(cached) : null;
+    const held = (roles.data as MyRole[] | null) ?? [];
+    if (before && !held.some((r) => r.is_chosen) && held.some((r) => r.role_id === before.role_id)) {
+      await hr().rpc("set_active_role", { p_role_id: before.role_id });
+      [p, perms, roles] = await load();
+    }
+    const err = p.error ?? perms.error ?? roles.error;
     if (err) {
-      const cached = readWho();
       if (isNetworkError(err) && cached?.userId === s.user.id) return cached;
-      return { userId: s.user.id, email, profile: null, permissions: [], lastOnlineAt: new Date().toISOString() };
+      return { userId: s.user.id, email, profile: null, permissions: [], roles: [], lastOnlineAt: new Date().toISOString() };
     }
     const w: Who = {
       userId: s.user.id,
       email,
       profile: ((p.data as MyProfile[] | null) ?? [])[0] ?? null,
       permissions: (perms.data as MyPermission[] | null) ?? [],
+      roles: (roles.data as MyRole[] | null) ?? [],
       lastOnlineAt: new Date().toISOString(),
     };
     writeWho(w);
@@ -188,6 +210,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       notice,
       profile: who?.profile ?? null,
       permissions,
+      roles: who?.roles ?? [],
+      role: chosenRole(who),
+      chooseRole: async (roleId) => {
+        if (!session) return "Connect to the internet to change your role.";
+        const { error } = await hr().rpc("set_active_role", { p_role_id: roleId });
+        if (error) return isNetworkError(error) ? "Connect to the internet to change your role." : error.message;
+        await apply(await loadIdentity(session), true);
+        return null;
+      },
       can: (code) => codes.has(code),
       canGlobally: (code) => globalCodes.has(code),
       canFor: (code, branchId) =>
@@ -251,9 +282,9 @@ export function useAuth(): AuthState {
 
 /** Dashboard heading based on what the user can do. */
 export function useRoleTitle(): string {
-  const { can, canGlobally } = useAuth();
+  const { can, canGlobally, role } = useAuth();
   if (can("dashboard.ceo.view")) return "CEO dashboard";
   if (canGlobally("hr.sensitive.manage")) return "HR dashboard";
   if (can("core.config.manage")) return "Admin dashboard";
-  return "Dashboard";
+  return role?.name ?? "Dashboard";
 }

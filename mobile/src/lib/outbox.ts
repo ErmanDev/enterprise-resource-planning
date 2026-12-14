@@ -15,7 +15,7 @@ export type OfflineFn =
   | "core.acknowledge_announcement" | "core.mark_conversation_read" | "core.send_message"
   | "core.start_conversation" | "core.submit_concern" | "core.reply_to_concern"
   | "core.report_equipment_problem" | "core.record_driver_collection"
-  | "core.submit_deduction" | "core.receive_delivery" | "core.confirm_dropoff"
+  | "core.submit_deduction" | "core.receive_delivery" | "core.reject_delivery" | "core.confirm_dropoff"
   | "hr.clock_in" | "hr.clock_out" | "hr.update_task";
 
 export interface Op {
@@ -25,6 +25,8 @@ export interface Op {
   /** What the person did, in their words: "Clock in", "Message". */
   label: string;
   at: string;
+  /** For people with several roles: the one this was done in. The server applies and records it under that role. */
+  roleId?: string | null;
 }
 export interface FailedOp extends Op {
   error: string;
@@ -40,6 +42,7 @@ type Outcome = { result: unknown } | { error: string };
 
 let userId: string | null = null;
 let employeeId: string | null = null;
+let roleId: string | null = null;
 let canSend = false;
 let chain: Promise<void> = Promise.resolve();
 let syncing = false;
@@ -95,14 +98,22 @@ export const refreshStatus = () => void emit();
  * Who is signed in, and whether there is a live login to send with. Offline
  * sign-in has none until the connection is back, so changes just wait.
  */
-export function setOutboxUser(id: string | null, employee: string | null, liveSession: boolean) {
+export function setOutboxUser(id: string | null, employee: string | null, liveSession: boolean, role: string | null) {
   userId = id;
   employeeId = employee;
-  setCacheOwner(id);
+  roleId = role;
+  setCacheOwner(id && role ? `${id}:${role}` : id);
   canSend = Boolean(id) && liveSession;
   void emit();
   if (canSend) void flush();
 }
+
+/** The active role, for people with several: kept with every change made on the phone. */
+export const activeRoleId = () => roleId;
+
+/** Applies one change on the server (once, even if it arrives twice), in the role it was made in. */
+export const sendOnce = (id: string, fn: string, args: Record<string, unknown>, role?: string | null) =>
+  core().rpc("run_once", { p_op_id: id, p_fn: fn, p_args: args, ...(role && { p_role_id: role }) });
 
 async function runFlush() {
   if (!userId || !canSend || !isOnline() || (await read<Op>("ops")).length === 0) return;
@@ -110,7 +121,7 @@ async function runFlush() {
   await emit();
   let sent = 0;
   for (const op of await read<Op>("ops")) {
-    const res = await core().rpc("run_once", { p_op_id: op.id, p_fn: op.fn, p_args: op.args });
+    const res = await sendOnce(op.id, op.fn, op.args, op.roleId);
     if (res.error && isNetworkError(res.error)) break; // still offline: keep it and the rest, in order
     // Read again before writing: a change saved meanwhile must not be lost.
     await write("ops", (await read<Op>("ops")).filter((o) => o.id !== op.id));
@@ -144,7 +155,7 @@ export async function save<T = unknown>(
   label: string,
 ): Promise<{ data: T | null; error: { message: string } | null; queued: boolean }> {
   if (!userId) return { data: null, error: { message: "Not signed in" }, queued: false };
-  const op: Op = { id: randomUUID(), fn, args, label, at: new Date().toISOString() };
+  const op: Op = { id: randomUUID(), fn, args, label, at: new Date().toISOString(), roleId };
   await write("ops", [...(await read<Op>("ops")), op]);
   await emit();
   await flush();

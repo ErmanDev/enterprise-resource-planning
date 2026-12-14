@@ -71,7 +71,7 @@ export interface CeoDashboard {
     incubating: number;
   };
   stock: { product: string; central: number; branches: number; vendors: number; transit: number }[];
-  dispatched: Record<"wholesale" | "vendor" | "branch" | "other", number>;
+  dispatched: Record<"wholesale" | "retail" | "vendor" | "branch" | "other", number>;
   groups: Partial<Record<PerformanceKind, GroupTotals>>;
   procurement: { eggs: number; cost: number; unpriced: number };
   profit: number | null;
