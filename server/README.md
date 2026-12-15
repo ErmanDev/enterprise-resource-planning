@@ -45,6 +45,7 @@ tests/
   offline_sync_smoke.sql          changes saved offline: applied once, allowed functions only, offline clock in/out (rolled back)
   pilot_feedback_smoke.sql        management's pilot feedback: two-stage candling, CEO-only costs, vendor deductions, dispatch report, branch remittances, pricing (rolled back)
   roles_allocation_smoke.sql      additional requirements: one active role at a time, vendor allocation, dispatch types, reject / cancel, accountability, audit trail, limits of the technical admin (rolled back)
+  live_tasks_smoke.sql            the assignee is pinged about new, changed and reassigned tasks (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -69,6 +70,8 @@ tests/
 | Beginning + received − sold − damaged − returned = expected ending, per vendor, kiosk and branch; shortages, excess and unconfirmed goods stand out | `core.stock_accountability()` |
 | Suggested prices (cost + at least ₱4 raw, ₱7 cooked) never change the real prices | `core.pricing_inputs()` |
 | The CEO role can't be stripped or switched off from the app | `hr.protect_ceo_role()` |
+| New messages reach the apps at once: each member gets a ping (no text) on their own private Realtime topic | `core.ping_members()` |
+| New and changed tasks reach the assignee's phone at once, with the same kind of ping | `hr.ping_assignee()` |
 | Staff log in with their **EMP number**; HR hands over a one-time password | `functions/staff-login`, `hr.login_target()` |
 
 ## Staff logins

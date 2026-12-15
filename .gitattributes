@@ -1,0 +1,2 @@
+# Migrations match text inside database functions, so their line endings must never change.
+*.sql text eol=lf
