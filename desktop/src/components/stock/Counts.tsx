@@ -5,7 +5,8 @@ import { ErrorNote, QueryState } from "../ui";
 import { formatDate, formatInt, todayIso } from "../../lib/format";
 import { useProducts } from "../../lib/products";
 import type { LocationRow } from "../../lib/setup";
-import { STOCK_PAGE, useCounts, useDaySummary, useOnHand, useRecordCount, type DayRow } from "../../lib/stock";
+import { useCounts, useDaySummary, useOnHand, useRecordCount, type DayRow } from "../../lib/stock";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const signed = (n: number) => (n > 0 ? `+${formatInt(n)}` : n < 0 ? `−${formatInt(-n)}` : "—");
 const plain = (n: number) => (n === 0 ? "—" : formatInt(n));
@@ -161,7 +162,7 @@ export function CountsList({ locationId }: { locationId: string }) {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

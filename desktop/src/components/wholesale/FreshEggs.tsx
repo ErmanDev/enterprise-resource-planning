@@ -7,8 +7,8 @@ import { ExportButton } from "../ExportButton";
 import { Pager } from "../Pager";
 import { usePeriod } from "../Period";
 import { QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
-const PAGE = 8;
 const columns: Column<FreshEggCustomerRow>[] = [
   ["Customer", (r) => r.customer_name],
   ["Orders", (r) => r.orders],
@@ -66,7 +66,7 @@ export function FreshEggs() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
+                {rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((r) => (
                   <tr key={r.customer_id}>
                     <td className="px-4 py-2">{r.customer_name}</td>
                     <td className="num px-3 py-2 text-right">{formatInt(r.orders)}</td>
@@ -77,7 +77,7 @@ export function FreshEggs() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={rows.length} size={PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </>
         )}
       </QueryState>

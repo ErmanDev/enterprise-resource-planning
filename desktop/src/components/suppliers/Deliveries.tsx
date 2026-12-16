@@ -11,7 +11,6 @@ import { useProducts } from "../../lib/products";
 import { useLocations } from "../../lib/setup";
 import {
   allDeliveries,
-  DELIVERIES_PAGE,
   priceOn,
   useDeliveries,
   useRecordDelivery,
@@ -21,6 +20,7 @@ import {
   type DeliveryRow,
   type SupplierRow,
 } from "../../lib/suppliers";
+import { PAGE_SIZE } from "../../lib/paging";
 
 /** Egg deliveries from suppliers: receive one, or look back through them. */
 export function Deliveries({ suppliers }: { suppliers: SupplierRow[] }) {
@@ -143,7 +143,7 @@ export function Deliveries({ suppliers }: { suppliers: SupplierRow[] }) {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={DELIVERIES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

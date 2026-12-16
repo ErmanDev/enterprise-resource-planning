@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { useDraft } from "../lib/drafts";
 import { isNetworkError } from "../lib/net";
 import { core, hr } from "../lib/supabase";
 import { shortDate, todayManila } from "../lib/time";
@@ -102,7 +103,7 @@ function RequestRow({
 }) {
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useDraft(`reject:${r.id}`, "");
   // Shown in the row, next to the buttons: a card-level message can be off-screen on a long list.
   const [error, setError] = useState<string | null>(null);
 

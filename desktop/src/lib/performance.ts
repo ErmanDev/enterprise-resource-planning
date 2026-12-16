@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { core } from "./supabase";
 
 export type PerformanceKind = "branch" | "vendor" | "wholesale";
@@ -34,6 +34,8 @@ export interface PerformanceReportRow {
 export const usePerformanceReport = (from: string, to: string) =>
   useQuery({
     queryKey: ["performance", from, to],
+    // A new period keeps the last one on screen (charts dimmed) instead of flashing empty.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const res = await core().rpc("performance_report", { p_from: from, p_to: to });
       if (res.error) throw new Error(res.error.message);

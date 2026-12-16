@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchAll } from "./export";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export interface IncubatorRow {
   id: string;
@@ -94,7 +95,6 @@ export interface RecoveryRow {
   rejected: number;
 }
 
-export const BATCHES_PAGE = 8;
 
 export const pct = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—");
 
@@ -124,7 +124,7 @@ export const useBatches = (supplierId: string, page: number) =>
     queryKey: ["production", "batches", supplierId, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await batchQuery(supplierId).range(page * BATCHES_PAGE, page * BATCHES_PAGE + BATCHES_PAGE - 1);
+      const res = await batchQuery(supplierId).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BatchRow[], total: res.count ?? 0 };
     },
@@ -193,7 +193,6 @@ export const useAddIncubator = () =>
 export const useSetIncubatorActive = () =>
   useProductionMutation(async (v: { id: string; active: boolean }) => check(await core().from("incubators").update({ is_active: v.active }).eq("id", v.id)));
 
-export const COOKINGS_PAGE = 10;
 
 export const useCookings = (page: number) =>
   useQuery({
@@ -205,7 +204,7 @@ export const useCookings = (page: number) =>
         .select("*", { count: "exact" })
         .order("cooked_on", { ascending: false })
         .order("ref_no", { ascending: false })
-        .range(page * COOKINGS_PAGE, page * COOKINGS_PAGE + COOKINGS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as CookingRow[], total: res.count ?? 0 };
     },

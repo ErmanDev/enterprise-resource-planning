@@ -8,7 +8,6 @@ import { Badge, Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   categoryLabel,
-  DECISION_PAGE,
   decisionStatusLabel,
   decisionStatusTone,
   useDecisions,
@@ -16,6 +15,7 @@ import {
   type DecisionFilters,
 } from "../lib/decisions";
 import { formatDate } from "../lib/format";
+import { PAGE_SIZE } from "../lib/paging";
 
 const SHOW: { key: DecisionFilters["show"]; label: string }[] = [
   { key: "active", label: "Open & in progress" },
@@ -172,7 +172,7 @@ export default function Decisions() {
         </ul>
       )}
 
-      <Pager page={page} total={total} size={DECISION_PAGE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
+      <Pager page={page} total={total} size={PAGE_SIZE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
     </div>
   );
 }

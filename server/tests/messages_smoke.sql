@@ -224,6 +224,33 @@ do $$ begin
 end $$;
 reset role;
 
+-- 6. Every member is pinged (without the text), and listens to their own inbox only
+do $$ begin
+  if (select count(*) from realtime.messages where payload ->> 'conversation_id' = pg_temp.s('grp')::text and private and event = 'message') <> 3
+     or not exists (select 1 from realtime.messages where topic = 'inbox:' || pg_temp.s('emp_driver') and payload ->> 'conversation_id' = pg_temp.s('grp')::text) then
+    raise exception 'FAIL: all three members of the group are pinged';
+  end if;
+  if exists (select 1 from realtime.messages where payload::text like '%Truck arrives%') then
+    raise exception 'FAIL: a ping never carries the message';
+  end if;
+end $$;
+select pg_temp.as_user(:'driver');
+set role authenticated;
+do $$ begin
+  perform set_config('realtime.topic', 'inbox:' || pg_temp.s('emp_driver'), true);
+  if not exists (select 1 from realtime.messages) then
+    raise exception 'FAIL: the driver may listen to their own inbox';
+  end if;
+  perform set_config('realtime.topic', 'inbox:' || pg_temp.s('emp_vendor'), true);
+  if exists (select 1 from realtime.messages) then
+    raise exception 'FAIL: the driver can''t listen to someone else''s inbox';
+  end if;
+  if not pg_temp.refused(format('insert into realtime.messages (topic, extension, event, private) values (%L, ''broadcast'', ''message'', true)', 'inbox:' || pg_temp.s('emp_vendor'))) then
+    raise exception 'FAIL: staff can''t send pings';
+  end if;
+end $$;
+reset role;
+
 do $$ begin
   if (select count(*) from audit.activity_log where table_name in ('concerns', 'concern_replies')) < 5 then
     raise exception 'FAIL: concerns and answers are audited';

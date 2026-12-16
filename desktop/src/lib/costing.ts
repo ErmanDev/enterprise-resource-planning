@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export type RateCode = "incubation_per_egg" | "overhead_per_egg" | "delivery_per_unit" | "cooking_per_piece" | "raw_addition" | "cooked_addition";
 export const rateLabel: Record<RateCode, { name: string; per: string; hint: string }> = {
@@ -59,7 +60,6 @@ export interface CostRateRow {
   scheduled: boolean;
 }
 
-export const BATCH_COSTS_PAGE = 10;
 
 function check<T>(res: { data: unknown; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -73,7 +73,7 @@ export const useBatchCosts = (page: number) =>
     queryFn: async () => {
       const res = await core()
         .rpc("batch_costs", {}, { count: "exact" })
-        .range(page * BATCH_COSTS_PAGE, page * BATCH_COSTS_PAGE + BATCH_COSTS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BatchCostRow[], total: res.count ?? 0 };
     },

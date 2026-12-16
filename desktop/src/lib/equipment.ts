@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core, hr } from "./supabase";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export type AssetClass = "durable" | "repairable";
 export const assetClassLabel: Record<AssetClass, string> = { durable: "Durable asset", repairable: "Repairable equipment" };
@@ -53,8 +54,6 @@ export interface SupplyRow {
   can_manage: boolean;
 }
 
-export const EQUIPMENT_PAGE = 8;
-export const SUPPLIES_PAGE = 10;
 
 /** "all", "head" (head office) or a branch id. */
 export type BranchFilter = string;
@@ -78,7 +77,7 @@ export const useEquipment = (f: EquipmentFilter, page: number) =>
       if (f.branch === "head") q = q.is("branch_id", null);
       else if (f.branch !== "all") q = q.eq("branch_id", f.branch);
       if (f.condition) q = q.eq("condition", f.condition);
-      const res = await q.order("branch_name").order("name").order("id").range(page * EQUIPMENT_PAGE, page * EQUIPMENT_PAGE + EQUIPMENT_PAGE - 1);
+      const res = await q.order("branch_name").order("name").order("id").range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as EquipmentRow[], total: res.count ?? 0 };
     },
@@ -92,7 +91,7 @@ export const useSupplies = (branch: BranchFilter, page: number) =>
       let q = core().from("v_supplies").select("*", { count: "exact" }).eq("is_active", true);
       if (branch === "head") q = q.is("branch_id", null);
       else if (branch !== "all") q = q.eq("branch_id", branch);
-      const res = await q.order("low", { ascending: false }).order("branch_name").order("name").order("id").range(page * SUPPLIES_PAGE, page * SUPPLIES_PAGE + SUPPLIES_PAGE - 1);
+      const res = await q.order("low", { ascending: false }).order("branch_name").order("name").order("id").range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as SupplyRow[], total: res.count ?? 0 };
     },
@@ -164,7 +163,6 @@ export interface EquipmentReportRow {
   can_resolve: boolean;
 }
 
-export const REPORTS_PAGE = 7;
 
 /** "active" = open or approved (still to be done). */
 export const useEquipmentReports = (status: "active" | ReportStatus | "", page: number) =>
@@ -175,7 +173,7 @@ export const useEquipmentReports = (status: "active" | ReportStatus | "", page: 
       let q = core().from("v_equipment_reports").select("*", { count: "exact" });
       if (status === "active") q = q.in("status", ["open", "approved"]);
       else if (status) q = q.eq("status", status);
-      const res = await q.order("reported_at", { ascending: false }).order("id").range(page * REPORTS_PAGE, page * REPORTS_PAGE + REPORTS_PAGE - 1);
+      const res = await q.order("reported_at", { ascending: false }).order("id").range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as EquipmentReportRow[], total: res.count ?? 0 };
     },

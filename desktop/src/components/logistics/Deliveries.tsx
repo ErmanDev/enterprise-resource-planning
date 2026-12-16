@@ -6,7 +6,6 @@ import {
   categoryLabel,
   dispatchLabel,
   dispatchTone,
-  DISPATCHES_PAGE,
   useAssignDelivery,
   useCancelDelivery,
   useDispatches,
@@ -25,6 +24,7 @@ import { blankToNull, Button, Field, Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { Badge, ErrorNote, QueryState } from "../ui";
 import { AllocateForm } from "./AllocateForm";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
 const as = (role: string | null) => (role ? ` (${role})` : "");
@@ -204,7 +204,7 @@ export function Deliveries({ allocateTo }: { allocateTo?: string | null }) {
                     ))}
                   </tbody>
                 </table>
-                <Pager page={page} total={total} size={DISPATCHES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+                <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
               </div>
             )}
           </QueryState>

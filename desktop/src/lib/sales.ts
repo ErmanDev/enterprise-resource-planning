@@ -3,6 +3,7 @@ import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 import { formatPeso } from "./format";
+import { PAGE_SIZE } from "./paging";
 
 /** A product that can be sold at the location now. */
 export interface PosProduct {
@@ -52,9 +53,6 @@ export interface SaleRow {
   returns: SaleReturn[];
 }
 
-/** One line per sale: this many fit 1366×768 under the day totals. */
-export const SALES_PAGE = 8;
-
 export const usePosProducts = (locationId: string | null) =>
   useQuery({
     queryKey: ["sales", "pos", locationId],
@@ -95,7 +93,7 @@ export const useRecordSale = () => {
 
 /**
  * A day's sales, newest first; "" = every location the user may see. With a
- * receipt number, that sale whatever its day. Sales grow fast: estimated count.
+ * receipt number, that sale whatever its day or location. Sales grow fast: estimated count.
  */
 export const useSales = (day: string, locationId: string, page: number, receipt = "") =>
   useQuery({
@@ -103,12 +101,12 @@ export const useSales = (day: string, locationId: string, page: number, receipt 
     placeholderData: keepPreviousData,
     queryFn: async () => {
       let q = core().from("v_sales").select("*", { count: "estimated" });
-      q = receipt ? q.eq("ref_no", receipt.trim().toUpperCase()) : q.eq("sold_on", day);
-      if (locationId) q = q.eq("location_id", locationId);
+      q = receipt ? q.eq("ref_no", receipt) : q.eq("sold_on", day);
+      if (locationId && !receipt) q = q.eq("location_id", locationId);
       const res = await q
         .order("sold_at", { ascending: false })
         .order("ref_no", { ascending: false })
-        .range(page * SALES_PAGE, page * SALES_PAGE + SALES_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as SaleRow[], total: res.count ?? 0 };
     },
@@ -125,6 +123,7 @@ export const allSales = (day: string, locationId: string) =>
 export const useSalesTotals = (day: string, locationId: string) =>
   useQuery({
     queryKey: ["sales", "totals", day, locationId],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const res = await core().rpc("sales_day_totals", { p_day: day, p_location_id: locationId || null }).single();
       if (res.error) throw new Error(res.error.message);
@@ -169,6 +168,25 @@ export const useRecordReturn = () => {
     },
   });
 };
+
+/** What someone typed as a receipt number: "14" and "sale-14" both find SALE-0014. */
+export function receiptNo(typed: string): string {
+  const t = typed.trim().toUpperCase();
+  const digits = /^(?:SALE)?[-\s]*(\d+)$/.exec(t)?.[1];
+  return digits ? `SALE-${String(Number(digits)).padStart(4, "0")}` : t;
+}
+
+/** "Cash", "GCash", or both with their amounts. */
+export function paidBy(sale: { cash: number; gcash: number }): string {
+  const [cash, gcash] = [Number(sale.cash), Number(sale.gcash)];
+  if (cash && gcash) return `${formatPeso(cash)} cash + ${formatPeso(gcash)} GCash`;
+  return gcash ? "GCash" : cash ? "Cash" : "";
+}
+
+/** A money box's text as a number; empty is 0. */
+export const money = (s: string) => (s.trim() === "" ? 0 : Number(s));
+
+export const toCents = (n: number) => Math.round(n * 100) / 100;
 
 /** Random id per sale, so a retry after a dropped connection doesn't sell twice. */
 export const newSaleId = () => crypto.randomUUID();

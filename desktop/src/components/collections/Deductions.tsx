@@ -3,7 +3,6 @@ import {
   allDeductions,
   deductionCategory,
   deductionLabel,
-  DEDUCTIONS_PAGE,
   deductionTone,
   useDecideDeduction,
   useDeductions,
@@ -17,6 +16,7 @@ import { ExportButton } from "../ExportButton";
 import { blankToNull, Button, Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { Badge, ErrorNote, QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const columns: Column<DeductionRow>[] = [
   ["Deduction", (d) => d.ref_no],
@@ -128,7 +128,7 @@ export function Deductions() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={DEDUCTIONS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

@@ -29,7 +29,6 @@ import Wholesale from "./pages/Wholesale";
 import Costs from "./pages/Costs";
 import Expenses from "./pages/Expenses";
 import Equipment from "./pages/Equipment";
-import Communication from "./pages/Communication";
 import Performance from "./pages/Performance";
 import Production from "./pages/Production";
 import Suppliers from "./pages/Suppliers";
@@ -77,7 +76,6 @@ export default function App() {
         <Route path="costs" element={<Costs />} />
         <Route path="expenses" element={<Expenses />} />
         <Route path="equipment" element={<Equipment />} />
-        <Route path="communication" element={<Communication />} />
         <Route path="vendors" element={<Vendors />} />
         <Route path="sales" element={<Sales />} />
         <Route path="collections" element={<Collections />} />

@@ -1,5 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export type DecisionCategory =
   | "pricing"
@@ -78,7 +79,6 @@ function unwrap<T>(res: { data: T | null; error: { message: string } | null }): 
   return res.data as T;
 }
 
-export const DECISION_PAGE = 20;
 
 export interface DecisionFilters {
   show: "active" | "done" | "cancelled" | "all";
@@ -99,7 +99,7 @@ export const useDecisions = (f: DecisionFilters) =>
       } else if (f.show !== "all") {
         q = q.eq("status", f.show);
       }
-      q = q.order("decided_on", { ascending: false }).range(f.page * DECISION_PAGE, f.page * DECISION_PAGE + DECISION_PAGE - 1);
+      q = q.order("decided_on", { ascending: false }).range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE - 1);
       if (f.category) q = q.eq("category", f.category);
       const term = f.search.trim().replace(/[%,()"\\*]/g, " ").replace(/\s+/g, " ").trim();
       if (term) {

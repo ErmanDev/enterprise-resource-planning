@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import { BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, BackHandler, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { cached } from "../lib/cached";
+import { createDrafts, DraftsContext } from "../lib/drafts";
+import { onTaskChange } from "../lib/live";
 import { myOutlets, outletKinds, type Outlet } from "../lib/outlets";
 import { onSynced, save, waiting, type Op } from "../lib/outbox";
 import { hr } from "../lib/supabase";
@@ -16,7 +18,7 @@ import DeductionsCard from "./DeductionsCard";
 import DriverCard from "./DriverCard";
 import EquipmentCard from "./EquipmentCard";
 import { Menu, MenuButton, sectionLabel, useMenuCounts, type Section } from "./Menu";
-import MessagesCard from "./MessagesCard";
+import Messages from "./Messages";
 import ReceiveCard from "./ReceiveCard";
 import RemittanceCard from "./RemittanceCard";
 import SellCard from "./SellCard";
@@ -72,15 +74,15 @@ export default function Home() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [section, setSection] = useState<Section>("home");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drafts] = useState(createDrafts);
   const counts = useMenuCounts(refreshKey);
+  const taskRun = useRef(0);
 
-  const load = useCallback(async () => {
-    if (!me) return;
-    const [a, t, ins, outs, updates, o] = await Promise.all([
-      // Two rows: an open night shift can belong to yesterday's date.
-      cached("attendance", () =>
-        hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name,offline").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
-      ),
+  /** Loads my open tasks; returns the server's error, if any. */
+  const loadTasks = useCallback(async () => {
+    if (!me) return null;
+    const run = ++taskRun.current;
+    const [t, updates] = await Promise.all([
       cached("tasks", () =>
         hr()
           .from("v_tasks")
@@ -90,17 +92,10 @@ export default function Home() {
           .order("due_on", { ascending: true, nullsFirst: false })
           .limit(50),
       ),
-      waiting("hr.clock_in"),
-      waiting("hr.clock_out"),
       waiting("hr.update_task"),
-      myOutlets(me),
     ]);
-    const err = a.error ?? t.error ?? o.error;
-    setError(err ? err.message : null);
-    if (o.data) setOutlets(o.data.filter((x) => kinds.includes(x.kind)));
-    if (a.data) setAttendance(a.data as AttendanceRow[]);
-    setClockOps({ in: ins.at(-1), out: outs.at(-1) });
-    if (t.data) {
+    // A newer load is on its way: an old answer must not bring back a task just marked done.
+    if (run === taskRun.current && t.data) {
       // Show task changes made offline as if they were already sent.
       const last = new Map(updates.map((u) => [u.args.p_task_id as string, u.args.p_status as string]));
       setTasks(
@@ -109,13 +104,45 @@ export default function Home() {
           .map((r) => (last.has(r.id) ? { ...r, status: "in_progress" as const, waiting: true } : r)),
       );
     }
+    return t.error;
+  }, [me]);
+
+  const load = useCallback(async () => {
+    if (!me) return;
+    const [a, taskError, ins, outs, o] = await Promise.all([
+      // Two rows: an open night shift can belong to yesterday's date.
+      cached("attendance", () =>
+        hr().from("v_attendance").select("id,work_date,status,time_in,time_out,source,recorded_by_name,offline").eq("employee_id", me).order("work_date", { ascending: false }).limit(2),
+      ),
+      loadTasks(),
+      waiting("hr.clock_in"),
+      waiting("hr.clock_out"),
+      myOutlets(me),
+    ]);
+    const err = a.error ?? taskError ?? o.error;
+    setError(err ? err.message : null);
+    if (o.data) setOutlets(o.data.filter((x) => kinds.includes(x.kind)));
+    if (a.data) setAttendance(a.data as AttendanceRow[]);
+    setClockOps({ in: ins.at(-1), out: outs.at(-1) });
     setLoading(false);
-  }, [me, kinds]);
+  }, [me, kinds, loadTasks]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load() only sets state after its await
     void load();
   }, [load]);
+
+  // New and changed tasks show up at once, and every 30 seconds in case a weak connection missed one.
+  useEffect(() => {
+    const off = onTaskChange(() => void loadTasks());
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void loadTasks();
+    }, 30_000);
+    return () => {
+      off();
+      clearInterval(timer);
+    };
+  }, [loadTasks]);
 
   // Back online, or saved changes were sent: reload everything, no pull needed.
   useEffect(
@@ -126,6 +153,17 @@ export default function Home() {
       }),
     [load],
   );
+
+  // Opening the app always starts on Home, also when Android kept it running in the background.
+  // Done on leaving, not on return: the old screen never flashes, and an open conversation isn't marked read.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      setSection("home");
+      setMenuOpen(false);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Android back goes to Home from another section instead of leaving the app.
   useEffect(() => {
@@ -165,23 +203,34 @@ export default function Home() {
   const clockOut = () => save("hr.clock_out", { p_note: null, p_at: new Date().toISOString() }, "Clock out");
   const phoneTime = (op: Op) => clockTime(op.args.p_at as string);
 
+  const header = (
+    <>
+      <View style={s.header}>
+        <MenuButton onPress={() => setMenuOpen(true)} dot={Object.values(counts).some((n) => n > 0)} />
+        <View style={{ flex: 1 }}>
+          <Text style={s.name} accessibilityRole="header">
+            {section === "home" ? `${profile.first_name} ${profile.last_name}` : sectionLabel[section]}
+          </Text>
+          <Text style={s.muted}>{section === "home" ? detail : `${profile.first_name} ${profile.last_name}`}</Text>
+        </View>
+      </View>
+
+      <SyncBanner />
+    </>
+  );
+
   return (
+    <DraftsContext.Provider value={drafts}>
     <SafeAreaView style={s.page} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {
+      {section === "messages" && me ? (
+        <Messages me={me} refreshKey={refreshKey} header={header} />
+      ) : (
+      // Keyed: each section starts at its top, not where the last one was scrolled to.
+      <ScrollView key={section} contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {
             setRefreshKey((k) => k + 1);
             void load();
           }} />}>
-        <View style={s.header}>
-          <MenuButton onPress={() => setMenuOpen(true)} dot={Object.values(counts).some((n) => n > 0)} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.name} accessibilityRole="header">
-              {section === "home" ? `${profile.first_name} ${profile.last_name}` : sectionLabel[section]}
-            </Text>
-            <Text style={s.muted}>{section === "home" ? detail : `${profile.first_name} ${profile.last_name}`}</Text>
-          </View>
-        </View>
-
-        <SyncBanner />
+        {header}
 
         {error && <ErrorText>{error}</ErrorText>}
 
@@ -280,10 +329,10 @@ export default function Home() {
 
         {section === "approvals" && canApprove && me && <ApprovalsCard me={me} refreshKey={refreshKey} />}
         {section === "remittance" && <RemittanceCard refreshKey={refreshKey} />}
-        {section === "messages" && me && <MessagesCard me={me} refreshKey={refreshKey} />}
         {section === "concerns" && <ConcernsCard refreshKey={refreshKey} />}
         {section === "equipment" && <EquipmentCard refreshKey={refreshKey} />}
       </ScrollView>
+      )}
       <Menu
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
@@ -305,6 +354,7 @@ export default function Home() {
         }}
       />
     </SafeAreaView>
+    </DraftsContext.Provider>
   );
 }
 

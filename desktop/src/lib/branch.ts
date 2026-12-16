@@ -3,6 +3,7 @@ import type { TodayRow } from "./attendance";
 import { fetchAll } from "./export";
 import { core, hr } from "./supabase";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export interface BranchStockLine {
   product_name: string;
@@ -36,7 +37,6 @@ export interface BranchReportRow {
   closed_by: string | null;
 }
 
-export const BRANCH_REPORTS_PAGE = 8;
 
 const reportQuery = (locationId: string) => {
   const q = core().from("v_branch_reports").select("*", { count: "exact" });
@@ -48,7 +48,7 @@ export const useBranchReports = (locationId: string, page: number) =>
     queryKey: ["branch", "reports", locationId, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await reportQuery(locationId).range(page * BRANCH_REPORTS_PAGE, page * BRANCH_REPORTS_PAGE + BRANCH_REPORTS_PAGE - 1);
+      const res = await reportQuery(locationId).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BranchReportRow[], total: res.count ?? 0 };
     },

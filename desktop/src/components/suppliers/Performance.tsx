@@ -7,8 +7,8 @@ import { Pager } from "../Pager";
 import { QueryState } from "../ui";
 import { formatDate, formatInt, formatPeso, monthRange, todayIso } from "../../lib/format";
 import { useSupplierPerformance, type SupplierPerformanceRow, type SupplierRow } from "../../lib/suppliers";
+import { PAGE_SIZE } from "../../lib/paging";
 
-const PAGE = 8;
 const pct = (part: number, whole: number) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "—");
 
 /** A month per supplier: how much came, how much broke, what a good egg cost. */
@@ -34,7 +34,7 @@ export function SupplierPerformance({ suppliers }: { suppliers: SupplierRow[] })
         ] as Column<SupplierPerformanceRow>[])
       : []),
   ];
-  const shown = rows.slice(page * PAGE, page * PAGE + PAGE);
+  const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
@@ -101,7 +101,7 @@ export function SupplierPerformance({ suppliers }: { suppliers: SupplierRow[] })
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={rows.length} size={PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

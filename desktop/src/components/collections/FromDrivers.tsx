@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useAuth } from "../../lib/auth";
-import { DRIVER_PAGE, useDriverCollections, useTurnOver, type DriverCollectionRow } from "../../lib/collections";
+import { useDriverCollections, useTurnOver, type DriverCollectionRow } from "../../lib/collections";
 import { formatDate, formatPeso } from "../../lib/format";
 import { blankToNull, Button, Input } from "../form";
 import { Pager } from "../Pager";
 import { Badge, ErrorNote, QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 /** Money drivers picked up on their rounds. It only counts as collected once finance has it in hand. */
 export function FromDrivers() {
@@ -31,7 +32,7 @@ export function FromDrivers() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={DRIVER_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -105,10 +106,11 @@ function DriverLine({ row: r }: { row: DriverCollectionRow }) {
         ) : r.turned_over_at ? (
           <>
             <span className="num">{formatPeso(Number(r.turned_cash) + Number(r.turned_gcash))}</span>{" "}
-            {Number(r.driver_short) > 0.005 ? <Badge tone="red">{formatPeso(Number(r.driver_short))} short</Badge> : <Badge tone="green">All in</Badge>}
+            {r.voided_at && <Badge tone="red">Payment voided</Badge>} {Number(r.driver_short) > 0.005 ? <Badge tone="red">{formatPeso(Number(r.driver_short))} short</Badge> : <Badge tone="green">All in</Badge>}
             <span className="block text-xs text-stone-500">
               {formatDate(r.turned_over_at.slice(0, 10))} · {r.turned_over_by}
               {r.turnover_note && ` · ${r.turnover_note}`}
+              {r.void_reason && ` · voided: ${r.void_reason}`}
             </span>
           </>
         ) : (

@@ -1,7 +1,7 @@
 import { Clock, LogIn, LogOut } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useAuth } from "../../lib/auth";
-import { attendanceLabel, attendanceTone, clockTime, useClockIn, useClockOut, useMyAttendance } from "../../lib/attendance";
+import { attendanceLabel, attendanceTone, clockTime, useClockIn, useClockOut, useMyShift } from "../../lib/attendance";
 import { todayIso } from "../../lib/format";
 import { onSyncStatus, syncStatus, waiting, type Op } from "../../lib/outbox";
 import { Button } from "../form";
@@ -10,7 +10,7 @@ import { Badge, Card, ErrorNote, Spinner } from "../ui";
 /** Clock in / out for the signed-in person. Times come from the server, in Manila time. */
 export default function ClockCard() {
   const { profile } = useAuth();
-  const mine = useMyAttendance(profile?.employee_id);
+  const mine = useMyShift(profile?.employee_id);
   const clockIn = useClockIn();
   const clockOut = useClockOut();
 

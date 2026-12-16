@@ -45,6 +45,9 @@ tests/
   offline_sync_smoke.sql          changes saved offline: applied once, allowed functions only, offline clock in/out (rolled back)
   pilot_feedback_smoke.sql        management's pilot feedback: two-stage candling, CEO-only costs, vendor deductions, dispatch report, branch remittances, pricing (rolled back)
   roles_allocation_smoke.sql      additional requirements: one active role at a time, vendor allocation, dispatch types, reject / cancel, accountability, audit trail, limits of the technical admin (rolled back)
+  id_photos_smoke.sql             employee ID photos: who can add and open them, every opening logged, National ID and government IDs hidden from branch managers (rolled back)
+  live_tasks_smoke.sql            assignee and assigner are pinged about new, changed and reassigned tasks and progress (rolled back)
+  void_payments_smoke.sql         voided payments stay listed but count nowhere, who may void; announcements taken down (rolled back)
   staff_login_test.mjs            staff-login Edge Function checks (local stack)
 ```
 
@@ -67,8 +70,12 @@ tests/
 | The driver confirms the hand-over, the receiver counts the goods; only the count moves stock | `core.confirm_dropoff()`, `core.receive_delivery()` |
 | Goods for a vendor, kiosk or another branch always go as a **dispatch**: released by one person, confirmed by another. A draft moves nothing; a cancelled or rejected one returns everything and stays in the history | `core.assign_delivery()`, `core.allocate_to_vendor()`, `core.dispatch_out()`, `core.cancel_delivery()`, `core.reject_delivery()` |
 | Beginning + received − sold − damaged − returned = expected ending, per vendor, kiosk and branch; shortages, excess and unconfirmed goods stand out | `core.stock_accountability()` |
+| A mistyped payment is **voided** with a reason (CEO, COO, finance supervisor), never edited or deleted. Any new total over `core.collections`, `core.branch_remittances` or `core.wholesale_payments` must skip rows with `voided_at` | `core.void_collection()`, `core.void_branch_remittance()`, `core.void_wholesale_payment()` |
+| An announcement can be taken down by its poster or a company-wide announcer; its audience stops seeing it, the acknowledgements stay | `core.take_down_announcement()` |
 | Suggested prices (cost + at least ₱4 raw, ₱7 cooked) never change the real prices | `core.pricing_inputs()` |
 | The CEO role can't be stripped or switched off from the app | `hr.protect_ceo_role()` |
+| New messages reach the apps at once: each member gets a ping (no text) on their own private Realtime topic | `core.ping_members()` |
+| New and changed tasks, and their progress, reach the assignee and the assigner at once, with the same kind of ping | `hr.ping_task_people()` |
 | Staff log in with their **EMP number**; HR hands over a one-time password | `functions/staff-login`, `hr.login_target()` |
 
 ## Staff logins
@@ -127,6 +134,7 @@ psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/equipmen
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/messages_smoke.sql              # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/pilot_feedback_smoke.sql        # after seed:demo
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/roles_allocation_smoke.sql      # after seed:demo
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/id_photos_smoke.sql             # after seed:demo
 ```
 
 ## Deploying to the cloud project

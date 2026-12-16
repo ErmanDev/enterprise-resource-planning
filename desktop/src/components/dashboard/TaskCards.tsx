@@ -2,8 +2,9 @@ import { AlarmClock, CalendarClock, ListChecks } from "lucide-react";
 import { Link } from "react-router";
 import { useAuth } from "../../lib/auth";
 import { formatDate } from "../../lib/format";
-import { priorityLabel, priorityTone, taskStatusLabel, taskStatusTone, useOpenTasks, type TaskRow } from "../../lib/tasks";
+import { priorityLabel, priorityTone, useOpenTasks, type TaskRow } from "../../lib/tasks";
 import TaskQuickActions from "../tasks/TaskQuickActions";
+import { TaskStatusBadge } from "../tasks/TaskStatus";
 import { Badge, Card, QueryState } from "../ui";
 
 function TaskLine({ t, showPerson }: { t: TaskRow; showPerson: boolean }) {
@@ -14,7 +15,7 @@ function TaskLine({ t, showPerson }: { t: TaskRow; showPerson: boolean }) {
           {t.title}
         </Link>
         <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-stone-500">
-          <Badge tone={taskStatusTone[t.status]}>{taskStatusLabel[t.status]}</Badge>
+          <TaskStatusBadge status={t.status} />
           {(t.priority === "high" || t.priority === "urgent") && <Badge tone={priorityTone[t.priority]}>{priorityLabel[t.priority]}</Badge>}
           {showPerson && <span>{t.assigned_to_name} · {t.branch_name}</span>}
           {t.due_on && (

@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export type MovementKind = "opening" | "receipt" | "transfer" | "return" | "damage" | "adjustment" | "count" | "sale" | "incubation" | "harvest" | "cooking" | "dispatch" | "delivery" | "wholesale";
 
@@ -70,9 +71,6 @@ function paged<T>(res: { data: T[] | null; error: { message: string } | null; co
 
 const range = (page: number, size: number) => [page * size, page * size + size - 1] as const;
 
-/** Rows per page on the Stock page: fits a 1366×768 screen without scrolling. */
-export const STOCK_PAGE = 8;
-
 /** Rows are filtered by the database to the locations the user may see. */
 export const useOnHand = (locationId: string) =>
   useQuery({
@@ -106,7 +104,7 @@ export const useOnHandPage = (locationId: string, page: number) =>
         .order("location_id")
         .order("product_id");
       if (locationId) q = q.eq("location_id", locationId);
-      return paged<OnHandRow>(await q.range(...range(page, STOCK_PAGE)));
+      return paged<OnHandRow>(await q.range(...range(page, PAGE_SIZE)));
     },
   });
 
@@ -118,7 +116,7 @@ export const useStockHistory = (locationId: string, page: number) =>
     queryFn: async () => {
       let q = core().from("v_stock_history").select("*", { count: "estimated" }).order("created_at", { ascending: false }).order("id", { ascending: false });
       if (locationId) q = q.eq("location_id", locationId);
-      return paged<HistoryRow>(await q.range(...range(page, STOCK_PAGE)));
+      return paged<HistoryRow>(await q.range(...range(page, PAGE_SIZE)));
     },
   });
 
@@ -171,7 +169,7 @@ export const useCounts = (locationId: string, page: number) =>
     queryFn: async () => {
       let q = core().from("v_stock_counts").select("*", { count: "exact" }).order("created_at", { ascending: false }).order("id");
       if (locationId) q = q.eq("location_id", locationId);
-      return paged<CountRow>(await q.range(...range(page, STOCK_PAGE)));
+      return paged<CountRow>(await q.range(...range(page, PAGE_SIZE)));
     },
   });
 
@@ -243,7 +241,7 @@ export const useAccountability = (f: AccountabilityFilter, page: number) =>
   useQuery({
     queryKey: ["stock", "accountability", f, page],
     placeholderData: keepPreviousData,
-    queryFn: async () => paged<AccountabilityRow>(await accountability(f).range(...range(page, STOCK_PAGE))),
+    queryFn: async () => paged<AccountabilityRow>(await accountability(f).range(...range(page, PAGE_SIZE))),
   });
 
 export const allAccountability = (f: AccountabilityFilter) => fetchAll<AccountabilityRow>((a, b) => accountability(f).range(a, b));

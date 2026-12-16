@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { MyRole } from "../lib/auth";
+import { onNewMessage } from "../lib/live";
 import { core } from "../lib/supabase";
 import { color, ErrorText } from "../ui";
 
@@ -30,19 +31,23 @@ export function MenuButton({ onPress, dot }: { onPress: () => void; dot: boolean
 
 type Counts = Partial<Record<Section, number>>;
 
-/** Unread messages and concerns waiting for me, for the menu badges. Refetched whenever `refreshKey` changes. */
+/** Unread messages and concerns waiting for me, for the menu badges. Refetched whenever `refreshKey` changes or a message arrives. */
 export function useMenuCounts(refreshKey: number): Counts {
   const [counts, setCounts] = useState<Counts>({});
   useEffect(() => {
     let active = true;
-    void core()
-      .rpc("my_attention")
-      .single<{ unread_messages: number; concerns_to_review: number }>()
-      .then(({ data }) => {
-        if (active && data) setCounts({ messages: data.unread_messages, concerns: data.concerns_to_review });
-      });
+    const load = () =>
+      void core()
+        .rpc("my_attention")
+        .single<{ unread_messages: number; concerns_to_review: number }>()
+        .then(({ data }) => {
+          if (active && data) setCounts({ messages: data.unread_messages, concerns: data.concerns_to_review });
+        });
+    load();
+    const off = onNewMessage(load);
     return () => {
       active = false;
+      off();
     };
   }, [refreshKey]);
   return counts;

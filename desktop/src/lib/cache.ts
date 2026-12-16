@@ -7,7 +7,7 @@ import { persistQueryClientRestore, persistQueryClientSubscribe } from "@tanstac
 // there is no connection. Kept for 7 days, the same as offline sign-in.
 
 const MAX_AGE = 7 * 86_400_000;
-const BUSTER = "3"; // bump when cached data shapes change, to drop old caches
+const BUSTER = "8"; // bump when cached data shapes change, to drop old caches
 
 // Some queries return a Map or Set (e.g. id → name lookups); plain JSON would turn them into {}.
 const serialize = (v: unknown) =>

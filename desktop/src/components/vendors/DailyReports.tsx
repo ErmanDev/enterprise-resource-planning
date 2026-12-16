@@ -6,7 +6,8 @@ import { Pager } from "../Pager";
 import { Badge, ErrorNote, QueryState } from "../ui";
 import { formatPeso, monthRange, todayIso } from "../../lib/format";
 import type { LocationRow } from "../../lib/setup";
-import { allVendorReports, REPORTS_PAGE, useReportedOutlets, useReviewReport, useVendorReports, type ReportLine, type VendorReport } from "../../lib/vendors";
+import { allVendorReports, useReportedOutlets, useReviewReport, useVendorReports, type ReportLine, type VendorReport } from "../../lib/vendors";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Manila" });
 
@@ -144,7 +145,7 @@ export function DailyReports({ outlets }: { outlets: LocationRow[] }) {
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={REPORTS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

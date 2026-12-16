@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchAll } from "./export";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -68,11 +69,6 @@ export interface VendorReport {
   can_review: boolean;
 }
 
-/** Report rows are tall: this many fit a 1366×768 screen without scrolling. */
-export const REPORTS_PAGE = 4;
-/** Vendors and kiosks per page. */
-export const OUTLETS_PAGE = 8;
-
 /** Daily reports sent from the phone for one day, a page at a time. */
 export const useVendorReports = (day: string, page: number) =>
   useQuery({
@@ -86,7 +82,7 @@ export const useVendorReports = (day: string, page: number) =>
         .order("branch_name")
         .order("location_name")
         .order("id")
-        .range(page * REPORTS_PAGE, page * REPORTS_PAGE + REPORTS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as VendorReport[], total: res.count ?? 0 };
     },

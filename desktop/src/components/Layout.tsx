@@ -1,11 +1,14 @@
-import { History, Boxes, Building2, Calculator, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Egg, HandCoins, KeyRound, LayoutDashboard, ListChecks, LogOut, Megaphone, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
+import { History, Boxes, Building2, Calculator, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, ClipboardList, Egg, HandCoins, LayoutDashboard, ListChecks, Package, Receipt, Route, ScrollText, ShoppingCart, Store, Truck, Users, Wallet, Wrench } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import logo from "../assets/logo.jpg";
 import { usePendingCount } from "../lib/approvals";
 import { useAuth } from "../lib/auth";
 import { syncStatus } from "../lib/outbox";
-import { Select } from "./form";
+import { Button, Select } from "./form";
+import ChatDock from "./comms/ChatDock";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { AssignedTaskNews } from "./tasks/TaskNews";
 import SyncStatus from "./SyncStatus";
 
 interface NavItem {
@@ -60,7 +63,6 @@ export default function Layout() {
     { to: "/performance", label: "Performance", icon: ChartNoAxesColumn, ready: true, visible: canGlobally("performance.view") },
     { to: "/costs", label: "Costs & profit", icon: Calculator, ready: true, visible: canGlobally("costing.view") },
     { to: "/equipment", label: "Equipment & supplies", icon: Wrench, ready: true, visible: can("asset.view") || can("asset.manage") },
-    { to: "/communication", label: "Communication", icon: Megaphone, ready: true, visible: true },
     {
       to: "/setup",
       label: "Branches & setup",
@@ -84,7 +86,7 @@ export default function Layout() {
           </div>
         </div>
 
-        <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2">
+        <nav className="scroll-smooth-area scrollbar-thin min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2">
           {items
             .filter((i) => i.visible)
             .map((item) =>
@@ -127,51 +129,45 @@ export default function Layout() {
         <div className="border-t border-stone-100 p-3">
           <SyncStatus />
           {roles.length > 1 && <RoleSwitch />}
-          <div className="flex items-center gap-1">
-            <NavLink
-              to="/account"
-              title="My account"
-              className={({ isActive }) =>
-                `flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 ${isActive ? "bg-brand-50" : "hover:bg-stone-100"}`
-              }
-            >
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
-                {initials}
+          <NavLink
+            to="/account"
+            title="My account"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-lg p-1 ${isActive ? "bg-brand-50" : "hover:bg-stone-100"}`
+            }
+          >
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
+              {initials}
+            </div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-sm font-medium">
+                {profile?.first_name} {profile?.last_name}
               </div>
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className="truncate text-sm font-medium">
-                  {profile?.first_name} {profile?.last_name}
-                </div>
-                <div className="truncate text-xs text-stone-500">{roles.length === 1 && role ? role.name : "My account"}</div>
-              </div>
-            </NavLink>
-            <NavLink
-              to="/password"
-              title="Change password"
-              aria-label="Change password"
-              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
-            >
-              <KeyRound className="size-4" />
-            </NavLink>
-            <button
-              onClick={() => {
-                const { pending } = syncStatus();
-                if (pending && !window.confirm(`${pending === 1 ? "1 change hasn't" : `${pending} changes haven't`} reached the server yet. It's kept on this computer and sends the next time you sign in here. Sign out anyway?`)) return;
-                void signOut();
-              }}
-              title="Sign out"
-              aria-label="Sign out"
-              className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
-            >
-              <LogOut className="size-4" />
-            </button>
-          </div>
+              <div className="truncate text-xs text-stone-500">{roles.length === 1 && role ? role.name : "My account"}</div>
+            </div>
+          </NavLink>
+          <Button
+            variant="danger"
+            className="mt-2 w-full cursor-pointer"
+            onClick={() => {
+              const { pending } = syncStatus();
+              if (pending && !window.confirm(`${pending === 1 ? "1 change hasn't" : `${pending} changes haven't`} reached the server yet. It's kept on this computer and sends the next time you sign in here. Log out anyway?`)) return;
+              void signOut();
+            }}
+          >
+            Log out
+          </Button>
         </div>
       </aside>
 
-      <main ref={main} className="min-w-0 flex-1 overflow-y-auto print:overflow-visible">
-        <Outlet />
+      {/* pb-24: room under every page for the chat button, so it never covers a last row or a pager. */}
+      <main ref={main} className="scroll-smooth-area min-w-0 flex-1 overflow-y-auto pb-24 print:overflow-visible print:pb-0">
+        <ErrorBoundary resetOn={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
+      <AssignedTaskNews />
+      <ChatDock />
     </div>
   );
 }

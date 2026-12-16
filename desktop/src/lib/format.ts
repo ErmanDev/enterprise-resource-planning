@@ -13,6 +13,7 @@ export const requestTypeLabel: Record<RequestType, string> = {
 };
 
 export const docTypeLabel: Record<string, string> = {
+  national_id: "National ID",
   government_id: "Government ID",
   health_certificate: "Health certificate",
   drivers_license: "Driver's license",
@@ -73,24 +74,15 @@ export const tableLabel: Record<string, string> = {
   cookings: "cooking",
   equipment: "equipment",
   equipment_reports: "equipment report",
+  announcements: "announcement",
+  concerns: "concern",
+  concern_replies: "concern reply",
+  expense_categories: "expense category",
+  incubators: "incubator",
+  supplies: "supply",
+  supply_movements: "supply change",
+  vehicles: "vehicle",
 };
-
-const actionVerb: Record<string, string> = {
-  INSERT: "created",
-  UPDATE: "updated",
-  DELETE: "removed",
-};
-
-export function describeActivity(action: string, table: string, changed: string[] | null): string {
-  if (table === "active_roles") return action === "INSERT" ? "chose a role after signing in" : "switched role";
-  if (table === "logins") return changed?.[0] === "password_reset" ? "reset a staff password" : "created a staff login";
-  const what = tableLabel[table] ?? table.replace(/_/g, " ");
-  if (action === "UPDATE" && changed?.length) {
-    const fields = changed.slice(0, 3).map((c) => c.replace(/_/g, " ")).join(", ");
-    return `updated ${what} (${fields}${changed.length > 3 ? ", …" : ""})`;
-  }
-  return `${actionVerb[action] ?? action.toLowerCase()} ${what}`;
-}
 
 const rtf = new Intl.RelativeTimeFormat("en-PH", { numeric: "auto" });
 
@@ -105,6 +97,11 @@ export function timeAgo(iso: string): string {
 
 export function formatDate(iso: string): string {
   return new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeZone: TZ }).format(new Date(iso));
+}
+
+/** "7:12 PM", Manila time. */
+export function formatTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-PH", { hour: "numeric", minute: "2-digit", timeZone: TZ }).format(new Date(iso));
 }
 
 export function todayLong(): string {

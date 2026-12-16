@@ -9,10 +9,7 @@ import {
   assetClassLabel,
   conditionLabel,
   conditionTone,
-  EQUIPMENT_PAGE,
   ownershipLabel,
-  SUPPLIES_PAGE,
-  REPORTS_PAGE,
   reportKindLabel,
   reportStatusLabel,
   reportStatusTone,
@@ -43,6 +40,7 @@ import {
 } from "../lib/equipment";
 import { formatDate, formatInt, formatPeso, timeAgo, todayIso } from "../lib/format";
 import { useBranches } from "../lib/setup";
+import { PAGE_SIZE } from "../lib/paging";
 
 const TABS = [
   { key: "equipment", label: "Equipment" },
@@ -186,7 +184,7 @@ function EquipmentList({ branch, onBranch, saved, onEdit }: { branch: string; on
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={EQUIPMENT_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -432,7 +430,7 @@ function Supplies({ branch, onBranch, saved }: { branch: string; onBranch: (b: s
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={SUPPLIES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -604,7 +602,7 @@ function Reports({ saved }: { saved: string | null }) {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={REPORTS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

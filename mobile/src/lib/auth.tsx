@@ -1,6 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { setLiveUser } from "./live";
 import { checkNow, isNetworkError, isOnline, onOnlineChange } from "./net";
 import { forgetLogin, refreshLogin, rememberLogin, unlockOffline, withinOfflineWindow, type OfflineIdentity } from "./offlineAuth";
 import { flush, setOutboxUser } from "./outbox";
@@ -148,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     whoRef.current = w;
     setWho(w);
     setOutboxUser(w?.userId ?? null, w?.profile?.employee_id ?? null, live.current, sharedRoleId(w));
+    setLiveUser(live.current ? (w?.profile?.employee_id ?? null) : null);
   }, []);
 
   useEffect(() => {

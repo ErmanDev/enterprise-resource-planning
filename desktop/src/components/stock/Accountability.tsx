@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { Column } from "../../lib/export";
 import { formatInt } from "../../lib/format";
 import type { LocationRow } from "../../lib/setup";
-import { allAccountability, STOCK_PAGE, useAccountability, type AccountabilityRow } from "../../lib/stock";
+import { allAccountability, useAccountability, type AccountabilityRow } from "../../lib/stock";
 import { ExportButton } from "../ExportButton";
 import { Select } from "../form";
 import { Pager } from "../Pager";
 import { usePeriod } from "../Period";
 import { Badge, QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const status = (r: AccountabilityRow) =>
   [
@@ -134,7 +135,7 @@ export function Accountability({ kinds, places }: { kinds: string[]; places: Loc
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

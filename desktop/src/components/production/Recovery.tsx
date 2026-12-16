@@ -6,8 +6,8 @@ import { ExportButton } from "../ExportButton";
 import { Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
-const PAGE = 8;
 const rate = (part: number, whole: number) => (whole ? Number(((part / whole) * 100).toFixed(1)) : null);
 
 /** Recovery of the batches loaded in a month, by supplier, loading date or the person who candled. */
@@ -113,7 +113,7 @@ export function Recovery() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
-                    {sorted.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
+                    {sorted.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((r) => (
                       <tr key={r.label}>
                         <td className="px-4 py-2">{by === "date" ? formatDate(r.label) : r.label}</td>
                         <td className="num px-3 py-2 text-right">{formatInt(r.batches)}</td>
@@ -130,7 +130,7 @@ export function Recovery() {
                     ))}
                   </tbody>
                 </table>
-                <Pager page={page} total={rows.length} size={PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+                <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
               </div>
             </>
           );

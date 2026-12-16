@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { switchCache } from "./cache";
+import { setLiveUser } from "./live";
 import { toLoginEmail } from "./logins";
 import { checkNow, isNetworkError, isOnline, onOnlineChange, setLoginPending } from "./net";
 import { forgetLogin, refreshLogin, rememberLogin, unlockOffline, withinOfflineWindow, type OfflineIdentity } from "./offlineAuth";
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setWho(w);
       setLoginPending(w !== null && !live.current);
       setOutboxUser(w?.userId ?? null, live.current, roleId === "none" ? null : roleId);
+      setLiveUser(live.current ? (w?.profile?.employee_id ?? null) : null);
     },
     [queryClient],
   );

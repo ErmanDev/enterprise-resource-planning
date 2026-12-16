@@ -65,8 +65,9 @@ export const netFetch: typeof fetch = async (input, init) => {
     setOnline(true);
     return res;
   } catch (e) {
-    if ((e as { name?: string })?.name !== "AbortError") setOnline(false);
-    throw e;
+    if ((e as { name?: string })?.name === "AbortError") throw e;
+    setOnline(false);
+    throw new OfflineError(); // says it plainly, instead of "Failed to fetch"
   }
 };
 
