@@ -3,6 +3,7 @@ import { AppState, BackHandler, RefreshControl, ScrollView, StyleSheet, Text, Vi
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth";
 import { cached } from "../lib/cached";
+import { createDrafts, DraftsContext } from "../lib/drafts";
 import { onTaskChange } from "../lib/live";
 import { myOutlets, outletKinds, type Outlet } from "../lib/outlets";
 import { onSynced, save, waiting, type Op } from "../lib/outbox";
@@ -73,6 +74,7 @@ export default function Home() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [section, setSection] = useState<Section>("home");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [drafts] = useState(createDrafts);
   const counts = useMenuCounts(refreshKey);
   const taskRun = useRef(0);
 
@@ -152,6 +154,17 @@ export default function Home() {
     [load],
   );
 
+  // Opening the app always starts on Home, also when Android kept it running in the background.
+  // Done on leaving, not on return: the old screen never flashes, and an open conversation isn't marked read.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "background") return;
+      setSection("home");
+      setMenuOpen(false);
+    });
+    return () => sub.remove();
+  }, []);
+
   // Android back goes to Home from another section instead of leaving the app.
   useEffect(() => {
     if (section === "home") return;
@@ -207,11 +220,13 @@ export default function Home() {
   );
 
   return (
+    <DraftsContext.Provider value={drafts}>
     <SafeAreaView style={s.page} edges={["top", "left", "right"]}>
       {section === "messages" && me ? (
         <Messages me={me} refreshKey={refreshKey} header={header} />
       ) : (
-      <ScrollView contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {
+      // Keyed: each section starts at its top, not where the last one was scrolled to.
+      <ScrollView key={section} contentContainerStyle={s.body} refreshControl={<RefreshControl refreshing={false} onRefresh={() => {
             setRefreshKey((k) => k + 1);
             void load();
           }} />}>
@@ -339,6 +354,7 @@ export default function Home() {
         }}
       />
     </SafeAreaView>
+    </DraftsContext.Provider>
   );
 }
 

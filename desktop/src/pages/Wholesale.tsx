@@ -4,6 +4,7 @@ import { blankToNull, Button, Field, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
+import { Voidable } from "../components/Voidable";
 import { FreshEggs } from "../components/wholesale/FreshEggs";
 import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
@@ -11,7 +12,6 @@ import { useProducts } from "../lib/products";
 import { useLocations } from "../lib/setup";
 import { useOnHand } from "../lib/stock";
 import {
-  CUSTOMERS_PAGE,
   methodLabel,
   orderFilterLabel,
   useActiveCustomers,
@@ -24,7 +24,6 @@ import {
   useSetCustomerActive,
   useWholesaleCustomers,
   useWholesaleOrders,
-  WHOLESALE_PAGE,
   wholesaleLabel,
   type CustomerInput,
   type OrderFilter,
@@ -32,6 +31,7 @@ import {
   type WholesaleCustomerRow,
   type WholesaleOrderRow,
 } from "../lib/wholesale";
+import { PAGE_SIZE } from "../lib/paging";
 
 const tabs = [
   { key: "orders", label: "Orders" },
@@ -159,7 +159,7 @@ function Orders() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={WHOLESALE_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -270,10 +270,12 @@ function OrderLine({
             )}
             {balance > 0 && o.due_on && <span className="block text-xs text-stone-500">Due {formatDate(o.due_on)}</span>}
             {(o.payments ?? []).map((p) => (
-              <span key={p.ref_no} className="block text-xs text-stone-500">
-                {formatPeso(Number(p.amount))} {methodLabel[p.method]}
-                {p.reference && ` ${p.reference}`} · {formatDate(p.paid_on)}
-              </span>
+              <Voidable key={p.ref_no} kind="wholesale_payment" payment={p} canVoid={canGlobally("remittance.settle")}>
+                <span className="text-xs text-stone-500">
+                  {formatPeso(Number(p.amount))} {methodLabel[p.method]}
+                  {p.reference && ` ${p.reference}`} · {formatDate(p.paid_on)}
+                </span>
+              </Voidable>
             ))}
           </>
         )}
@@ -562,7 +564,7 @@ function Customers() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={CUSTOMERS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </>
         )}
       </QueryState>

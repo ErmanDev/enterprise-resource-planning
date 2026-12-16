@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { fetchAll } from "./export";
 import { hr } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export interface AuditRow {
   id: number;
@@ -30,7 +31,6 @@ export interface AuditFilter {
   who: string;
 }
 
-export const AUDIT_PAGE = 9;
 
 /** What the filter calls each group of records. */
 export const AUDIT_AREAS: Record<string, { label: string; tables: string[] }> = {
@@ -59,7 +59,7 @@ export const useAuditTrail = (f: AuditFilter, page: number) =>
     queryKey: ["audit", f, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await query(f).range(page * AUDIT_PAGE, page * AUDIT_PAGE + AUDIT_PAGE - 1);
+      const res = await query(f).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as AuditRow[], total: res.count ?? 0 };
     },
@@ -87,6 +87,7 @@ export function auditChanges(r: AuditRow): string[] {
   const fields = (r.changed_columns ?? Object.keys(before)).filter((c) => !HIDDEN.has(c) && !/_(role|at)$/.test(c) && !UUID.test(String(after[c] ?? before[c] ?? "")));
   if (!r.old_data && !r.new_data) return fields.map((c) => c.replace(/_/g, " ")); // restricted HR data: what changed, never the values
   return [
+    ...(r.action === "UPDATE" && after.taken_down_at && !before.taken_down_at ? ["taken down"] : []),
     ...(r.action === "UPDATE" ? [] : lines), // quantities never change after they're recorded
     ...fields.map((c) => {
       const name = c.replace(/_/g, " ");

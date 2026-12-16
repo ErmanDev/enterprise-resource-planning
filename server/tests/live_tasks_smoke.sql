@@ -1,5 +1,5 @@
 -- =====================================================================
--- Live tasks smoke test: the assignee is pinged, nobody else is.
+-- Live tasks smoke test: the assignee and the assigner are pinged once per change, nobody else is.
 -- Run against the seeded local DB (npx supabase db reset && pnpm seed:demo):
 --   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -f tests/live_tasks_smoke.sql
 -- Everything runs inside one transaction and is rolled back at the end.
@@ -10,6 +10,7 @@ begin;
 select id as ceo    from auth.users where email = 'ceo@demo.local' \gset
 select id as vendor from auth.users where email = 'vendor@demo.local' \gset
 select set_config('test.emp_vendor', (select e.id::text from hr.employees e join auth.users u on u.id = e.auth_user_id where u.email = 'vendor@demo.local'), false),
+       set_config('test.emp_ceo', (select e.id::text from hr.employees e join auth.users u on u.id = e.auth_user_id where u.email = 'ceo@demo.local'), false),
        set_config('test.emp_driver', (select e.id::text from hr.employees e join auth.users u on u.id = e.auth_user_id where u.email = 'delivery.driver@demo.local'), false);
 
 create function pg_temp.as_user(uid uuid) returns void language sql as $$
@@ -34,8 +35,8 @@ begin
 end $$;
 reset role;
 do $$ begin
-  if pg_temp.pings('emp_vendor') <> 1 or pg_temp.pings('emp_driver') <> 0 then
-    raise exception 'FAIL: only the assignee is pinged about a new task';
+  if pg_temp.pings('emp_vendor') <> 1 or pg_temp.pings('emp_ceo') <> 1 or pg_temp.pings('emp_driver') <> 0 then
+    raise exception 'FAIL: the assignee and the assigner are pinged about a new task, nobody else';
   end if;
   if exists (select 1 from realtime.messages where payload::text like '%Count the trays%') then
     raise exception 'FAIL: a ping never carries the task';
@@ -48,8 +49,19 @@ set role authenticated;
 select hr.update_task(pg_temp.s('task'), null, 'in_progress');
 reset role;
 do $$ begin
-  if pg_temp.pings('emp_vendor') <> 2 then
-    raise exception 'FAIL: pinged when the status changes';
+  if pg_temp.pings('emp_vendor') <> 2 or pg_temp.pings('emp_ceo') <> 2 then
+    raise exception 'FAIL: both are pinged once when the status changes';
+  end if;
+end $$;
+
+-- ... and writes a note, without changing the status
+select pg_temp.as_user(:'vendor');
+set role authenticated;
+select hr.update_task(pg_temp.s('task'), 'Half of them are counted.');
+reset role;
+do $$ begin
+  if pg_temp.pings('emp_vendor') <> 3 or pg_temp.pings('emp_ceo') <> 3 then
+    raise exception 'FAIL: both are pinged about a note';
   end if;
 end $$;
 
@@ -61,7 +73,7 @@ do $$ begin
 end $$;
 reset role;
 do $$ begin
-  if pg_temp.pings('emp_driver') <> 1 or pg_temp.pings('emp_vendor') <> 3 then
+  if pg_temp.pings('emp_driver') <> 1 or pg_temp.pings('emp_vendor') <> 4 or pg_temp.pings('emp_ceo') <> 4 then
     raise exception 'FAIL: the new and the former assignee are both pinged';
   end if;
 end $$;

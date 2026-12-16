@@ -76,26 +76,12 @@ export interface ExpiringDocument {
   id: string;
   ref_no: string;
   doc_type: string;
-  doc_number: string | null;
   expires_on: string;
   days_left: number;
   employee_id: string;
   employee_ref_no: string;
   employee_name: string;
   branch_id: string | null;
-}
-
-export interface ActivityRow {
-  id: number;
-  occurred_at: string;
-  table_name: string;
-  action: "INSERT" | "UPDATE" | "DELETE";
-  record_id: string | null;
-  changed_columns: string[] | null;
-  actor_employee_id: string | null;
-  actor_name: string;
-  /** The roles the person held at that moment. */
-  actor_roles: string | null;
 }
 
 export interface AccountWithoutLogin {
@@ -119,6 +105,7 @@ export interface Lookup {
 export type EmploymentType = "regular" | "probationary" | "contractual" | "commission_based" | "part_time";
 export type RequestStatus = "pending" | "approved" | "rejected" | "cancelled";
 export type DocumentType =
+  | "national_id"
   | "government_id"
   | "health_certificate"
   | "drivers_license"
@@ -200,6 +187,9 @@ export interface DocumentRow {
   issued_on: string | null;
   expires_on: string | null;
   notes: string | null;
+  /** Where an ID's photos are; only readable after opening it (lib/idPhotos.ts). */
+  file_path: string | null;
+  back_path: string | null;
   is_active: boolean;
   created_at: string;
 }

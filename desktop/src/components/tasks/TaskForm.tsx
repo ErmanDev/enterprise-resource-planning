@@ -25,7 +25,7 @@ export default function TaskForm({
     title: task?.title ?? "",
     details: task?.details ?? "",
     assigned_to: task?.assigned_to ?? "",
-    priority: (task?.priority ?? "normal") as TaskPriority,
+    priority: (task?.priority ?? "") as TaskPriority | "", // chosen on purpose, never filled in
     due_on: task?.due_on ?? "",
     decision_id: task?.decision_id ?? presetDecisionId ?? "",
   });
@@ -39,7 +39,7 @@ export default function TaskForm({
         title: f.title.trim(),
         details: blankToNull(f.details),
         assigned_to: f.assigned_to,
-        priority: f.priority,
+        priority: f.priority as TaskPriority, // the form doesn't submit without one
         due_on: blankToNull(f.due_on),
         decision_id: blankToNull(f.decision_id),
       },
@@ -68,8 +68,9 @@ export default function TaskForm({
         <Textarea rows={2} value={f.details} onChange={set("details")} />
       </Field>
       <div className="grid gap-4 md:grid-cols-3">
-        <Field label="Priority">
-          <Select value={f.priority} onChange={set("priority")}>
+        <Field label="Priority" required>
+          <Select required value={f.priority} onChange={set("priority")}>
+            {!task && <option value="">Choose a priority…</option>}
             {Object.entries(priorityLabel).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}

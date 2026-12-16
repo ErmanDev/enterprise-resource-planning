@@ -12,7 +12,8 @@ import { useAuth } from "../lib/auth";
 import { formatInt } from "../lib/format";
 import { useLocations, useVendorsWithoutLocation, type LocationRow } from "../lib/setup";
 import { useOnHand, type OnHandRow } from "../lib/stock";
-import { OUTLETS_PAGE, useKioskAttendants, useUpdateOutlet } from "../lib/vendors";
+import { useKioskAttendants, useUpdateOutlet } from "../lib/vendors";
+import { PAGE_SIZE } from "../lib/paging";
 
 export default function Vendors() {
   const { canFor } = useAuth();
@@ -93,7 +94,7 @@ function OutletTable({
   onIssue: (o: LocationRow) => void;
 }) {
   const [page, setPage] = useState(0);
-  const shown = rows.slice(page * OUTLETS_PAGE, page * OUTLETS_PAGE + OUTLETS_PAGE);
+  const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   return (
     <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
       {rows.length === 0 ? (
@@ -116,7 +117,7 @@ function OutletTable({
               ))}
             </tbody>
           </table>
-          <Pager page={page} total={rows.length} size={OUTLETS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
         </div>
       )}
     </section>

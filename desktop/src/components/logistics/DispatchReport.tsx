@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { Column } from "../../lib/export";
 import { formatInt } from "../../lib/format";
-import { allDispatchLog, categoryLabel, DISPATCH_LOG_PAGE, useDispatchLog, useDispatchTotals, type DispatchCategory, type DispatchLogRow } from "../../lib/logistics";
+import { allDispatchLog, categoryLabel, useDispatchLog, useDispatchTotals, type DispatchCategory, type DispatchLogRow } from "../../lib/logistics";
 import { ExportButton } from "../ExportButton";
 import { Select } from "../form";
 import { Pager } from "../Pager";
 import { usePeriod } from "../Period";
 import { Badge, QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila" });
 const categories = Object.keys(categoryLabel) as DispatchCategory[];
@@ -147,7 +148,7 @@ export function DispatchReport() {
                   ))}
                 </tbody>
               </table>
-              <Pager page={page} total={total} size={DISPATCH_LOG_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-1.5" />
+              <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-1.5" />
             </div>
           )}
         </QueryState>

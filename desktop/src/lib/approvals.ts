@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { hr } from "./supabase";
 import type { EmployeeStatus, RequestStatus, RequestType } from "./types";
+import { PAGE_SIZE } from "./paging";
 
 export interface QueueRow {
   id: string;
@@ -37,7 +38,6 @@ export interface QueueFilters {
   me: string | undefined;
 }
 
-export const QUEUE_PAGE = 25;
 
 export const useRequestQueue = (f: QueueFilters) =>
   useQuery({
@@ -60,7 +60,7 @@ export const useRequestQueue = (f: QueueFilters) =>
         else if (f.status) q = q.eq("status", f.status);
         q = q
           .order(f.tab === "history" ? "decided_at" : "requested_at", { ascending: false })
-          .range(f.page * QUEUE_PAGE, f.page * QUEUE_PAGE + QUEUE_PAGE - 1);
+          .range(f.page * PAGE_SIZE, f.page * PAGE_SIZE + PAGE_SIZE - 1);
       }
 
       if (f.type) q = q.eq("request_type", f.type);

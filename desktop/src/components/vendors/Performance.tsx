@@ -5,7 +5,7 @@ import { QueryState } from "../ui";
 import { useVendorPerformance } from "../../lib/collections";
 import { formatInt, formatPeso, monthRange, todayIso } from "../../lib/format";
 import type { LocationRow } from "../../lib/setup";
-import { OUTLETS_PAGE } from "../../lib/vendors";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—");
 
@@ -17,7 +17,7 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
   const perf = useVendorPerformance(from, to);
   const byId = new Map(outlets.map((o) => [o.id, o]));
   const rows = (perf.data ?? []).filter((r) => byId.has(r.location_id));
-  const shown = rows.slice(page * OUTLETS_PAGE, page * OUTLETS_PAGE + OUTLETS_PAGE);
+  const shown = rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const setMonth = (m: string) => {
     setMonthRaw(m);
     setPage(0);
@@ -78,7 +78,7 @@ export function Performance({ outlets }: { outlets: LocationRow[] }) {
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={rows.length} size={OUTLETS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

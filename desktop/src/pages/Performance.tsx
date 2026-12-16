@@ -1,6 +1,7 @@
 import { ChartNoAxesColumn } from "lucide-react";
 import { useState } from "react";
 import { ExportButton } from "../components/ExportButton";
+import { PerformanceCharts } from "../components/performance/Charts";
 import { Pager } from "../components/Pager";
 import { monthBefore, monthName, usePeriod } from "../components/Period";
 import { Tabs, useTab } from "../components/Tabs";
@@ -9,8 +10,8 @@ import { useAuth } from "../lib/auth";
 import type { Column } from "../lib/export";
 import { formatInt, formatPeso, monthRange } from "../lib/format";
 import { kindLabel, usePerformanceReport, type PerformanceKind, type PerformanceReportRow } from "../lib/performance";
+import { PAGE_SIZE } from "../lib/paging";
 
-const PAGE = 7;
 const tabs = (Object.keys(kindLabel) as PerformanceKind[]).map((key) => ({ key, label: kindLabel[key] }));
 const n = (v: number | string | null) => (v === null ? null : Number(v));
 
@@ -77,6 +78,16 @@ export default function Performance() {
           setPage(0);
         }}
       />
+      {q.data && rows.length > 0 && (
+        <PerformanceCharts
+          kind={kind}
+          rows={rows}
+          prevById={monthly && prev.data && !prev.isPlaceholderData ? prevById : null}
+          periodLabel={period.label}
+          prevMonth={before}
+          stale={q.isPlaceholderData}
+        />
+      )}
       <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
         <QueryState query={q} isEmpty={() => rows.length === 0} empty={`Nothing to show for ${period.label}.`}>
           {() => (
@@ -115,7 +126,7 @@ export default function Performance() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-100">
-                    {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => {
+                    {rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((r) => {
                       const diff = Number(r.difference);
                       return (
                         <tr key={r.id} className="align-top">
@@ -156,7 +167,7 @@ export default function Performance() {
                     })}
                   </tbody>
                 </table>
-                <Pager page={page} total={rows.length} size={PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+                <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
               </div>
             </>
           )}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { cached } from "../lib/cached";
+import { useDraft } from "../lib/drafts";
 import { save, waiting, type Op } from "../lib/outbox";
 import { core } from "../lib/supabase";
 import { shortDate, todayManila } from "../lib/time";
@@ -36,11 +37,11 @@ const statusLabel = { open: "Waiting", approved: "Approved", rejected: "Turned d
 export default function EquipmentCard({ refreshKey }: { refreshKey: number }) {
   const [items, setItems] = useState<Item[]>([]);
   const [mine, setMine] = useState<Report[]>([]);
-  const [open, setOpen] = useState(false);
-  const [picked, setPicked] = useState<Item | null>(null);
-  const [kind, setKind] = useState<Kind>("damaged");
-  const [request, setRequest] = useState<Request>("repair");
-  const [details, setDetails] = useState("");
+  const [open, setOpen] = useDraft("equipment:open", false);
+  const [picked, setPicked] = useDraft<Item | null>("equipment:item", null);
+  const [kind, setKind] = useDraft<Kind>("equipment:kind", "damaged");
+  const [request, setRequest] = useDraft<Request>("equipment:request", "repair");
+  const [details, setDetails] = useDraft("equipment:details", "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);

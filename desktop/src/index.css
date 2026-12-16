@@ -31,6 +31,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Windows' own password eye goes away once you click elsewhere; PasswordInput has one that stays. */
+input::-ms-reveal {
+  display: none;
+}
+
 /* Preflight's 50% placeholder is 3.3:1; stone-500 is 4.8:1 */
 input::placeholder,
 textarea::placeholder {
@@ -44,5 +49,42 @@ textarea::placeholder {
   #root {
     height: auto;
     background: white;
+  }
+}
+
+/* Sidebar and page scroll areas: glide instead of jump, and the sidebar's bar stays slim. */
+.scroll-smooth-area {
+  scroll-behavior: smooth;
+  overscroll-behavior: contain;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-stone-300) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scroll-smooth-area {
+    scroll-behavior: auto;
+  }
+}
+
+/* Layout moves focus to a new page's title so screen readers read it; it isn't a control, so no focus box. */
+h1[tabindex="-1"] {
+  outline: none;
+}
+
+/* A task that just moved while you watch: a wash of brand colour that fades. */
+.just-moved {
+  animation: just-moved 2.4s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes just-moved {
+  from {
+    background-color: var(--color-brand-100);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .just-moved {
+    animation: none;
   }
 }

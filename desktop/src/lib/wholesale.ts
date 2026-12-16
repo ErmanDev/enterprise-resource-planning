@@ -1,5 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Voidable } from "./collections";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export type WholesaleStatus = "ordered" | "delivered" | "cancelled";
 export const wholesaleLabel: Record<WholesaleStatus, string> = { ordered: "To deliver", delivered: "Delivered", cancelled: "Cancelled" };
@@ -26,7 +28,7 @@ export interface WholesaleOrderRow {
   days_overdue: number;
   lines: { product_id: string; product_name: string; qty: number; unit_price: number }[];
   units: number;
-  payments: { ref_no: string; paid_on: string; amount: number; method: PayMethod; reference: string | null; note: string | null; by: string | null }[] | null;
+  payments: (Voidable & { ref_no: string; paid_on: string; amount: number; method: PayMethod; reference: string | null; note: string | null; by: string | null })[] | null;
   taken_by: string | null;
   delivered_by: string | null;
   cancel_reason: string | null;
@@ -52,10 +54,6 @@ export interface WholesaleCustomerRow {
 
 export type CustomerInput = Pick<WholesaleCustomerRow, "name" | "contact_name" | "phone" | "address" | "terms_days" | "credit_limit" | "min_order_qty" | "note">;
 
-/** Order rows show their lines and payments under them. */
-export const WHOLESALE_PAGE = 7;
-export const CUSTOMERS_PAGE = 10;
-
 export type OrderFilter = "open" | "unpaid" | "overdue" | "all";
 export const orderFilterLabel: Record<OrderFilter, string> = { open: "To deliver", unpaid: "Not fully paid", overdue: "Overdue", all: "All orders" };
 
@@ -74,7 +72,7 @@ export const useWholesaleOrders = (filter: OrderFilter, page: number) =>
       if (filter === "unpaid") q = q.gt("balance", 0).order("due_on");
       if (filter === "overdue") q = q.gt("days_overdue", 0).order("due_on");
       if (filter === "all") q = q.order("ordered_on", { ascending: false });
-      const res = await q.order("ref_no", { ascending: false }).range(page * WHOLESALE_PAGE, page * WHOLESALE_PAGE + WHOLESALE_PAGE - 1);
+      const res = await q.order("ref_no", { ascending: false }).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as WholesaleOrderRow[], total: res.count ?? 0 };
     },
@@ -101,7 +99,7 @@ export const useWholesaleCustomers = (page: number) =>
         .order("is_active", { ascending: false })
         .order("name")
         .order("id")
-        .range(page * CUSTOMERS_PAGE, page * CUSTOMERS_PAGE + CUSTOMERS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as WholesaleCustomerRow[], total: res.count ?? 0 };
     },

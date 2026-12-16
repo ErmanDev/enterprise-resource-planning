@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { Eye, EyeOff } from "lucide-react";
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
 import { Spinner } from "./ui";
 
 const control =
@@ -31,6 +32,27 @@ export function Field({
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${control} ${props.className ?? ""}`} />;
+}
+
+/** A password box with an eye that turns showing it on and off: open eye = the password can be read, crossed out = hidden. */
+export function PasswordInput({ "aria-label": label = "Password", ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [shown, setShown] = useState(false);
+  const Icon = shown ? Eye : EyeOff;
+  return (
+    <span className="relative block">
+      <Input {...props} aria-label={label} type={shown ? "text" : "password"} spellCheck={false} autoCapitalize="none" className="pr-10!" />
+      <button
+        type="button"
+        aria-label={`${shown ? "Hide" : "Show"} ${label.toLowerCase()}`}
+        title={shown ? "Hide" : "Show"}
+        onMouseDown={(e) => e.preventDefault()} // keep typing where you were
+        onClick={() => setShown(!shown)}
+        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-stone-500 hover:text-stone-800 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600"
+      >
+        <Icon className="size-4" />
+      </button>
+    </span>
+  );
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {

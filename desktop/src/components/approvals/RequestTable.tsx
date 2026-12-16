@@ -1,12 +1,13 @@
 import { Pager } from "../Pager";
 import { Link } from "react-router";
-import { QUEUE_PAGE, type QueueRow } from "../../lib/approvals";
+import { type QueueRow } from "../../lib/approvals";
 import { useCancelRequest } from "../../lib/employees";
 import { formatDate, requestStatusLabel, requestTypeLabel, timeAgo } from "../../lib/format";
 import { useLookups } from "../../lib/queries";
 import { describeRequest } from "../../lib/requests";
 import { Button } from "../form";
 import { Badge, Empty, ErrorNote } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const tone = { pending: "amber", approved: "green", rejected: "red", cancelled: "stone" } as const;
 
@@ -92,7 +93,7 @@ export default function RequestTable({
         </table>
       </div>
       {cancel.error && <ErrorNote error={cancel.error} />}
-      <Pager page={page} total={total} size={QUEUE_PAGE} onPage={onPage} />
+      <Pager page={page} total={total} size={PAGE_SIZE} onPage={onPage} />
     </div>
   );
 }

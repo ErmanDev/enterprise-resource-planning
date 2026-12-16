@@ -13,13 +13,14 @@ import type {
   RoleOption,
   SensitiveRecord,
 } from "./types";
+import { hideNumber, isRestricted } from "./idPhotos";
+import { PAGE_SIZE } from "./paging";
 
 function unwrap<T>(res: { data: T | null; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
 }
 
-export const PAGE_SIZE = 25;
 
 // ---------------------------------------------------------------- lists
 
@@ -92,15 +93,18 @@ export const useEmployeeRequests = (employeeId: string) =>
 export const useDocuments = (employeeId: string) =>
   useQuery({
     queryKey: ["employees", "documents", employeeId],
-    queryFn: async () =>
-      unwrap<DocumentRow[]>(
+    queryFn: async () => {
+      const rows = unwrap<DocumentRow[]>(
         await hr()
           .from("employee_documents")
-          .select("id, ref_no, employee_id, doc_type, doc_number, issued_on, expires_on, notes, is_active, created_at")
+          .select("*")
           .eq("employee_id", employeeId)
           .order("is_active", { ascending: false })
           .order("expires_on", { ascending: true, nullsFirst: false }),
-      ),
+      );
+      // This list is saved on the computer for offline use: never with a whole National ID number.
+      return rows.map((d) => (isRestricted(d.doc_type) ? { ...d, doc_number: hideNumber(d.doc_number) } : d));
+    },
   });
 
 // ---------------------------------------------------------------- options
@@ -252,15 +256,17 @@ export interface NewDocument {
   notes: string | null;
 }
 
+/** Adds a document and gives back its id. Call `refresh` once its photos are on it too. */
 export const useAddDocument = () => {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (doc: NewDocument) => unwrap(await hr().from("employee_documents").insert(doc)),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["employees", "documents"] });
-      void qc.invalidateQueries({ queryKey: ["dashboard"] });
-    },
+  const add = useMutation({
+    mutationFn: async (doc: NewDocument) => unwrap<{ id: string }>(await hr().from("employee_documents").insert(doc).select("id").single()).id,
   });
+  const refresh = async () => {
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    await qc.invalidateQueries({ queryKey: ["employees", "documents"] });
+  };
+  return { ...add, refresh };
 };
 
 export const useSetDocumentActive = () => {

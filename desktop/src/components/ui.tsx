@@ -59,11 +59,13 @@ export function QueryState<T>({
   isEmpty,
   children,
 }: {
-  query: { isPending: boolean; error: unknown; data: T | undefined };
+  query: { isPending: boolean; isPlaceholderData: boolean; fetchStatus: string; error: unknown; data: T | undefined };
   empty: ReactNode;
   isEmpty: (data: T) => boolean;
   children: (data: T) => ReactNode;
 }) {
+  // Offline with no saved copy: don't spin forever, or pass off the previous filter's list as the answer.
+  if (query.fetchStatus === "paused" && (query.isPending || query.isPlaceholderData)) return <Empty>This needs internet the first time you open it.</Empty>;
   if (query.isPending) {
     return (
       <div className="flex justify-center py-6">

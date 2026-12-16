@@ -10,7 +10,8 @@ import { useAuth } from "../lib/auth";
 import { formatDate, formatInt, timeAgo, todayIso } from "../lib/format";
 import { useProducts } from "../lib/products";
 import { useLocations, type LocationRow } from "../lib/setup";
-import { movementLabel, movesStock, STOCK_PAGE, allOnHand, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
+import { movementLabel, movesStock, allOnHand, useOnHandPage, useRecordStock, useStockHistory, type MovementKind } from "../lib/stock";
+import { PAGE_SIZE } from "../lib/paging";
 
 const kindTone = { opening: "blue", receipt: "green", transfer: "stone", return: "stone", damage: "red", adjustment: "amber", count: "amber", sale: "green", incubation: "stone", harvest: "green", cooking: "stone", dispatch: "stone", delivery: "green", wholesale: "green" } as const;
 
@@ -144,7 +145,7 @@ function OnHandList({ locationId }: { locationId: string }) {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -202,7 +203,7 @@ function HistoryList({ locationId }: { locationId: string }) {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={STOCK_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

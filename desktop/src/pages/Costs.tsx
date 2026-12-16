@@ -8,7 +8,6 @@ import { Tabs, useTab } from "../components/Tabs";
 import { Badge, Empty, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
-  BATCH_COSTS_PAGE,
   channelLabel,
   rateLabel,
   useBatchCosts,
@@ -23,6 +22,7 @@ import {
   type RateCode,
 } from "../lib/costing";
 import { formatDate, formatInt, formatPeso, monthRange, todayIso } from "../lib/format";
+import { PAGE_SIZE } from "../lib/paging";
 
 const peso4 = (n: number) => `₱${n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 
@@ -154,7 +154,7 @@ function Batches() {
                   ))}
                 </tbody>
               </table>
-              <Pager page={page} total={total} size={BATCH_COSTS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+              <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
             </div>
           )}
         </QueryState>

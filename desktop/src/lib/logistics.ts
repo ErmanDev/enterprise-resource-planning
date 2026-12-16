@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export type DispatchStatus = "assigned" | "dispatched" | "received" | "cancelled" | "rejected";
 
@@ -69,8 +70,6 @@ export interface VehicleRow {
   is_active: boolean;
 }
 
-export const DISPATCHES_PAGE = 6;
-
 function check<T>(res: { data: unknown; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
   return res.data as T;
@@ -87,7 +86,7 @@ export const useDispatches = (status: string, category: string, page: number) =>
       const res = await q
         .order("planned_on", { ascending: false })
         .order("ref_no", { ascending: false })
-        .range(page * DISPATCHES_PAGE, page * DISPATCHES_PAGE + DISPATCHES_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DispatchRow[], total: res.count ?? 0 };
     },
@@ -176,7 +175,7 @@ export const useOrdersToDispatch = (page: number) =>
     queryFn: async () => {
       const res = await core()
         .rpc("orders_to_dispatch", {}, { count: "exact" })
-        .range(page * DISPATCHES_PAGE, page * DISPATCHES_PAGE + DISPATCHES_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as WaitingOrder[], total: res.count ?? 0 };
     },
@@ -229,9 +228,6 @@ export interface DispatchTotalRow extends Record<DispatchCategory, number> {
   on_hand: number;
 }
 
-/** The totals table sits above the list, so fewer rows than other pages. */
-export const DISPATCH_LOG_PAGE = 4;
-
 const nextDay = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
 
 const logQuery = (from: string, to: string, category: DispatchCategory | "") => {
@@ -244,7 +240,7 @@ export const useDispatchLog = (from: string, to: string, category: DispatchCateg
     queryKey: ["logistics", "log", from, to, category, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await logQuery(from, to, category).range(page * DISPATCH_LOG_PAGE, page * DISPATCH_LOG_PAGE + DISPATCH_LOG_PAGE - 1);
+      const res = await logQuery(from, to, category).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DispatchLogRow[], total: res.count ?? 0 };
     },

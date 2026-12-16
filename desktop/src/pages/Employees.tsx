@@ -6,9 +6,10 @@ import StatusBadge from "../components/employees/StatusBadge";
 import { buttonClass, Input, Select } from "../components/form";
 import { Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { PAGE_SIZE, useEmployees, useOptions } from "../lib/employees";
+import { useEmployees, useOptions } from "../lib/employees";
 import { formatInt, statusLabel } from "../lib/format";
 import type { EmployeeStatus } from "../lib/types";
+import { PAGE_SIZE } from "../lib/paging";
 
 export default function Employees() {
   const { can } = useAuth();

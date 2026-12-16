@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ActivityIndicator, BackHandler, FlatList, Image, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cached } from "../lib/cached";
+import { useDraft } from "../lib/drafts";
 import { onNewMessage } from "../lib/live";
 import { isOnline } from "../lib/net";
 import { onSyncStatus, save, waiting, type Op } from "../lib/outbox";
@@ -301,7 +302,7 @@ function Thread({ me, chat, onBack }: { me: string; chat: Chat; onBack: () => vo
   const [more, setMore] = useState(false);
   const [queued, setQueued] = useState<Op[]>([]); // written on this phone, not on the server yet
   const [sending, setSending] = useState<{ key: number; body: string; after: number }[]>([]);
-  const [body, setBody] = useState("");
+  const [body, setBody] = useDraft(`message:${chat.id ?? chat.personId}`, "");
   const [error, setError] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(false);
   const marked = useRef<number | null>(null);

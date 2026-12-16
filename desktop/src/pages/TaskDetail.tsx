@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Button, Field, Select, Textarea } from "../components/form";
 import TaskForm from "../components/tasks/TaskForm";
+import TaskQuickActions from "../components/tasks/TaskQuickActions";
+import { TaskStatusBadge, TaskTrack, WaitingToSend } from "../components/tasks/TaskStatus";
 import { Badge, Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDate, timeAgo } from "../lib/format";
@@ -10,10 +12,10 @@ import {
   priorityLabel,
   priorityTone,
   taskStatusLabel,
-  taskStatusTone,
   useTask,
   useTaskUpdates,
   useUpdateTask,
+  useWaitingStatus,
   type TaskRow,
   type TaskStatus,
 } from "../lib/tasks";
@@ -25,7 +27,8 @@ export default function TaskDetail() {
   const [editing, setEditing] = useState(false);
 
   if (q.isPending) return <div className="flex justify-center p-10"><Spinner /></div>;
-  if (q.error) return <div className="p-6"><ErrorNote error={q.error} /></div>;
+  if (q.error && !q.data) return <div className="p-6"><ErrorNote error={q.error} /></div>;
+  void q.dataUpdatedAt; // reading it re-renders on every check, so "now" becomes "2 minutes ago"
   const t = q.data;
   if (!t) return <div className="p-6"><Empty>This task doesn't exist or isn't visible to you.</Empty></div>;
 
@@ -39,6 +42,7 @@ export default function TaskDetail() {
         <ArrowLeft className="size-4" /> Tasks
       </Link>
 
+      {q.error && <ErrorNote error={q.error} />}
       <article className="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
         {editing ? (
           <>
@@ -56,24 +60,29 @@ export default function TaskDetail() {
 }
 
 function Details({ t, canEdit, onEdit }: { t: TaskRow; canEdit: boolean; onEdit: () => void }) {
+  const started = useTaskUpdates(t.id).data?.filter((u) => u.status_to === "in_progress").pop() ?? null;
+  const waiting = useWaitingStatus(t.id);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold">{t.title}</h1>
-            <Badge tone={taskStatusTone[t.status]}>{taskStatusLabel[t.status]}</Badge>
+            <TaskStatusBadge status={waiting ?? t.status} />
+            {waiting && <WaitingToSend />}
             <Badge tone={priorityTone[t.priority]}>{priorityLabel[t.priority]} priority</Badge>
             {t.overdue && <Badge tone="red">Overdue</Badge>}
           </div>
           <p className="num mt-1 text-sm text-stone-500">{t.ref_no}</p>
         </div>
+        <TaskQuickActions task={t} />
         {canEdit && (
           <Button onClick={onEdit}>
             <Pencil className="size-4" /> Edit
           </Button>
         )}
       </div>
+      <TaskTrack t={t} started={started} />
       {t.details && <p className="whitespace-pre-line">{t.details}</p>}
       <dl className="grid gap-3 rounded-lg bg-stone-50 p-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
         <div>
@@ -103,11 +112,9 @@ function Details({ t, canEdit, onEdit }: { t: TaskRow; canEdit: boolean; onEdit:
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-stone-500">{t.completed_at ? "Finished" : "Part of"}</dt>
+          <dt className="text-xs text-stone-500">Part of</dt>
           <dd>
-            {t.completed_at ? (
-              formatDate(t.completed_at)
-            ) : t.decision_id ? (
+            {t.decision_id ? (
               <Link to={`/decisions/${t.decision_id}`} className="hover:underline">
                 {t.decision_ref_no} · {t.decision_title}
               </Link>
@@ -125,7 +132,8 @@ function Progress({ t, isManager, isAssignee }: { t: TaskRow; isManager: boolean
   const updates = useTaskUpdates(t.id);
   const update = useUpdateTask();
   const [note, setNote] = useState("");
-  const [status, setStatus] = useState<TaskStatus | "">("");
+  const [picked, setStatus] = useState<TaskStatus | "">("");
+  const status = picked === t.status ? "" : picked; // someone else just set it: nothing left to change
 
   // Mirrors hr.update_task(): managers can cancel, but nobody cancels work someone else gave them.
   const { profile } = useAuth();
@@ -163,7 +171,7 @@ function Progress({ t, isManager, isAssignee }: { t: TaskRow; isManager: boolean
                 {u.status_to && (
                   <span>
                     {u.status_from ? taskStatusLabel[u.status_from] : "—"} →{" "}
-                    <Badge tone={taskStatusTone[u.status_to]}>{taskStatusLabel[u.status_to]}</Badge>
+                    <TaskStatusBadge status={u.status_to} />
                   </span>
                 )}
               </p>

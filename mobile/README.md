@@ -19,6 +19,8 @@ One screen behind sign-in, for every staff member:
 - **Messages** (menu): conversations, groups and new messages, full screen. New ones show up by themselves while the app is open (no notifications when it is closed). Works offline: messages wait on the phone and send by themselves.
 - **Waiting for your approval** (company-wide approvers, e.g. the CEO): approve, or reject with a reason; requests about yourself need another approver
 
+The app always opens on Home, online or offline, also when it was left on another screen a moment ago. A message, concern, equipment report or rejection reason someone was still writing is kept until they go back to it (not if the phone closes the app completely).
+
 Signing out, or another person signing in on the same phone, starts from empty screens.
 
 Next: one-branch trial, then go-live at every branch.

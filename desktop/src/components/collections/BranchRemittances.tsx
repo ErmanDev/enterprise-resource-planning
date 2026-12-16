@@ -2,7 +2,6 @@ import { useState, type FormEvent } from "react";
 import { useAuth } from "../../lib/auth";
 import {
   allBranchRemittances,
-  REMITTANCES_PAGE,
   statusLabel,
   statusTone,
   useBranchRemittances,
@@ -15,6 +14,8 @@ import { ExportButton } from "../ExportButton";
 import { blankToNull, Button, Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { Badge, ErrorNote, QueryState } from "../ui";
+import { Voidable } from "../Voidable";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const columns: Column<BranchRemittanceRow>[] = [
   ["Date", (r) => r.report_date],
@@ -73,7 +74,7 @@ export function BranchRemittances() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={REMITTANCES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -93,7 +94,7 @@ function Line({ row: r }: { row: BranchRemittanceRow }) {
 
   function start() {
     record.reset();
-    const first = r.payments.length === 0;
+    const first = r.payments.every((p) => p.voided_at);
     setCash(first ? String(r.cash_expected) : "");
     setGcash(first && Number(r.gcash_expected) ? String(r.gcash_expected) : "");
     setNote("");
@@ -144,7 +145,7 @@ function Line({ row: r }: { row: BranchRemittanceRow }) {
           <span className="text-stone-500">Nothing yet</span>
         ) : (
           r.payments.map((p) => (
-            <span key={p.ref_no} className="block">
+            <Voidable key={p.ref_no} kind="branch_remittance" payment={p} canVoid={canGlobally("remittance.settle")}>
               <span className="num font-medium">{formatPeso(Number(p.cash) + Number(p.gcash))}</span>
               <span className="text-xs text-stone-500">
                 {" "}
@@ -152,7 +153,7 @@ function Line({ row: r }: { row: BranchRemittanceRow }) {
                 {p.received_by && ` · ${p.received_by}`}
                 {p.note && ` · ${p.note}`}
               </span>
-            </span>
+            </Voidable>
           ))
         )}
       </td>

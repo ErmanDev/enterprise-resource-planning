@@ -9,9 +9,9 @@ import { blankToNull, Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { Badge, ErrorNote, QueryState } from "../components/ui";
+import { Voidable } from "../components/Voidable";
 import { useAuth } from "../lib/auth";
 import {
-  COLLECTIONS_PAGE,
   settlementLabel,
   statusLabel,
   statusTone,
@@ -26,6 +26,7 @@ import {
 } from "../lib/collections";
 import type { Column } from "../lib/export";
 import { formatDate, formatPeso, todayIso } from "../lib/format";
+import { PAGE_SIZE } from "../lib/paging";
 
 const tabs = [
   { key: "day", label: "By day" },
@@ -139,7 +140,7 @@ function CollectionList({ view, empty }: { view: CollectionView; empty: string }
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={COLLECTIONS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>
@@ -254,7 +255,7 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
           <>
             {r.payments.length === 0 && r.settlements.length === 0 && <span className="text-stone-500">Nothing yet</span>}
             {r.payments.map((p) => (
-            <span key={p.ref_no} className="block">
+            <Voidable key={p.ref_no} kind="collection" payment={p} canVoid={r.settlements.length === 0 && canFor("remittance.settle", r.branch_id)}>
               <span className="num font-medium">{formatPeso(Number(p.cash) + Number(p.gcash))}</span>
               <span className="text-xs text-stone-500">
                 {" "}
@@ -263,7 +264,7 @@ function CollectionLine({ row: r }: { row: CollectionRow }) {
                 {formatDate(p.received_on)}
                 {p.received_by ? ` · ${p.received_by}` : ""}
               </span>
-            </span>
+            </Voidable>
             ))}
             {r.settlements.map((s) => (
               <span key={s.ref_no} className="block text-xs">

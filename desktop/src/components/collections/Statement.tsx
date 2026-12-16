@@ -6,9 +6,10 @@ import { Button, Input, Select } from "../form";
 import { Pager } from "../Pager";
 import { QueryState } from "../ui";
 import { useAuth } from "../../lib/auth";
-import { settlementLabel, STATEMENT_PAGE, useStatement, type StatementRow } from "../../lib/collections";
+import { settlementLabel, useStatement, type StatementRow } from "../../lib/collections";
 import { formatDate, formatPeso, monthRange, todayIso } from "../../lib/format";
 import { useLocations, type LocationRow } from "../../lib/setup";
+import { PAGE_SIZE } from "../../lib/paging";
 
 function entryLabel(r: StatementRow) {
   if (r.entry_kind === "opening") return "Balance brought forward";
@@ -141,7 +142,7 @@ export function Statement() {
                   <tbody className="divide-y divide-stone-100">
                     {rows.map((r, i) => (
                       // Every row prints; the screen shows one page.
-                      <tr key={`${r.entry_kind}-${r.ref_no ?? "opening"}`} className={Math.floor(i / STATEMENT_PAGE) === page ? "" : "hidden print:table-row"}>
+                      <tr key={`${r.entry_kind}-${r.ref_no ?? "opening"}`} className={Math.floor(i / PAGE_SIZE) === page ? "" : "hidden print:table-row"}>
                         <td className="px-4 py-2 whitespace-nowrap">{formatDate(r.entry_date)}</td>
                         <td className="px-3 py-2">
                           {entryLabel(r)}
@@ -155,7 +156,7 @@ export function Statement() {
                     ))}
                   </tbody>
                 </table>
-                <Pager page={page} total={rows.length} size={STATEMENT_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2 print:hidden" />
+                <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2 print:hidden" />
               </div>
               <p className="hidden px-4 py-3 text-xs text-stone-500 print:block">
                 Balance is what is still owed to Panoy Balutan; a negative balance is owed back to the vendor. Received by: ____________________ Date: __________

@@ -4,6 +4,7 @@ import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router";
 import App from "./App";
 import { AuthProvider } from "./lib/auth";
+import { onNewMessage, onTaskChange } from "./lib/live";
 import { onSynced } from "./lib/outbox";
 import "./index.css";
 
@@ -19,6 +20,16 @@ const queryClient = new QueryClient({
 
 // Changes made offline just reached the server: refresh what's on screen.
 onSynced(() => void queryClient.invalidateQueries());
+
+// A new message: show it, and the unread counts, at once. While the window is hidden, only when it's
+// shown again (refetchOnWindowFocus), so an open conversation isn't marked read with nobody looking.
+onNewMessage(() => {
+  const refetchType = document.hidden ? "none" : "active";
+  for (const queryKey of [["comms", "conversations"], ["comms", "messages"], ["dashboard", "attention"]]) void queryClient.invalidateQueries({ queryKey, refetchType });
+});
+
+// Someone started, finished or wrote on a task: show it at once.
+onTaskChange(() => void queryClient.invalidateQueries({ queryKey: ["tasks"] }));
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

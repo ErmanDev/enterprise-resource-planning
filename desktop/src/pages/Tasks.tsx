@@ -1,23 +1,43 @@
 import { Pager } from "../components/Pager";
-import { CalendarClock, ListChecks, Plus, Search } from "lucide-react";
+import { CalendarClock, ListChecks, MessageSquareText, Plus, Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Button, Input, Select } from "../components/form";
 import TaskForm from "../components/tasks/TaskForm";
+import { TaskNews } from "../components/tasks/TaskNews";
 import TaskQuickActions from "../components/tasks/TaskQuickActions";
+import { TaskStatusNow } from "../components/tasks/TaskStatus";
+import { Tabs } from "../components/Tabs";
 import { Badge, Empty, ErrorNote, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { formatDate } from "../lib/format";
+import { formatDate, formatInt, timeAgo } from "../lib/format";
 import {
   priorityLabel,
   priorityTone,
-  TASK_PAGE,
-  taskStatusLabel,
-  taskStatusTone,
+  useTaskCounts,
+  useTaskNews,
   useTasks,
   type TaskFilters,
   type TaskPriority,
 } from "../lib/tasks";
+import { PAGE_SIZE } from "../lib/paging";
+
+const shows: { key: TaskFilters["show"]; label: string }[] = [
+  { key: "open", label: "Open" },
+  { key: "todo", label: "To do" },
+  { key: "in_progress", label: "In progress" },
+  { key: "overdue", label: "Overdue" },
+  { key: "done", label: "Finished" },
+  { key: "all", label: "All" },
+];
+const nothing: Record<TaskFilters["show"], string> = {
+  open: "Nothing open. Nice work.",
+  todo: "Nothing waiting to be started.",
+  in_progress: "Nobody is working on a task right now.",
+  overdue: "Nothing overdue.",
+  done: "No finished tasks yet.",
+  all: "No tasks yet.",
+};
 
 export default function Tasks() {
   const { can, profile } = useAuth();
@@ -32,7 +52,7 @@ export default function Tasks() {
   ];
   const visible = scopes.filter((s) => s.show);
   const scope = (visible.find((s) => s.key === params.get("scope"))?.key ?? "mine") as TaskFilters["scope"];
-  const show = (["open", "done", "all"].includes(params.get("show") ?? "") ? params.get("show") : "open") as TaskFilters["show"];
+  const show = shows.find((s) => s.key === params.get("show"))?.key ?? "open";
   const priority = (params.get("priority") ?? "") as TaskPriority | "";
   const search = params.get("q") ?? "";
   const page = Number(params.get("page") ?? 0);
@@ -57,7 +77,11 @@ export default function Tasks() {
     setParams(p, { replace: true });
   }
 
-  const q = useTasks({ scope, show, priority, search, page, me: profile?.employee_id });
+  const filters = { scope, priority, search, me: profile?.employee_id };
+  const q = useTasks({ ...filters, show, page });
+  const counts = useTaskCounts(filters).data;
+  const { news, clear } = useTaskNews(q, JSON.stringify([filters, show, page]), scope !== "mine");
+  void q.dataUpdatedAt; // reading it re-renders on every check, so "now" becomes "2 minutes ago"
   const total = q.data?.total ?? 0;
 
   return (
@@ -86,22 +110,30 @@ export default function Tasks() {
         </section>
       )}
 
-      <nav className="flex gap-1 border-b border-stone-200">
-        {visible.map((s) => (
-          <button
-            key={s.key}
-            aria-current={scope === s.key || undefined}
-            onClick={() => update({ scope: s.key === "mine" ? "" : s.key, page: "" })}
-            className={`-mb-px border-b-2 px-3 py-2.5 text-sm ${
-              scope === s.key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-stone-600 hover:text-stone-900"
-            }`}
-          >
-            {s.label}
-          </button>
-        ))}
-      </nav>
+      <Tabs tabs={visible} tab={scope} onTab={(key) => update({ scope: key === "mine" ? "" : key, page: "" })} />
 
       <div className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-3 shadow-sm">
+        <div role="group" aria-label="Show" className="flex w-full flex-wrap gap-1">
+          {shows.map((s) => {
+            const count = counts && s.key in counts ? counts[s.key as keyof typeof counts] : null;
+            return (
+              <button
+                key={s.key}
+                type="button"
+                aria-pressed={show === s.key}
+                onClick={() => update({ show: s.key === "open" ? "" : s.key, page: "" })}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-brand-600 ${
+                  show === s.key ? "bg-brand-600 font-medium text-white" : "text-stone-700 hover:bg-stone-100"
+                }`}
+              >
+                {s.label}
+                {count !== null && (
+                  <span className={`num font-semibold ${show === s.key ? "text-white" : s.key === "overdue" && count > 0 ? "text-red-700" : "text-stone-500"}`}>{formatInt(count)}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
         <label className="relative min-w-56 flex-1">
           <Search className="pointer-events-none absolute top-2.5 left-3 size-4 text-stone-500" />
           <Input
@@ -112,11 +144,6 @@ export default function Tasks() {
             className="pl-9!"
           />
         </label>
-        <Select aria-label="Show" value={show} onChange={(e) => update({ show: e.target.value === "open" ? "" : e.target.value, page: "" })} className="w-auto!">
-          <option value="open">Open</option>
-          <option value="done">Finished</option>
-          <option value="all">All</option>
-        </Select>
         <Select aria-label="Priority" value={priority} onChange={(e) => update({ priority: e.target.value, page: "" })} className="w-auto!">
           <option value="">Any priority</option>
           {Object.entries(priorityLabel).map(([k, v]) => (
@@ -127,20 +154,25 @@ export default function Tasks() {
         </Select>
       </div>
 
-      {q.error ? (
-        <ErrorNote error={q.error} />
-      ) : q.isPending ? (
+      {/* Tasks I assigned are announced on every page (see Layout); here, the rest of the team's. */}
+      <TaskNews news={news.filter((t) => t.assigned_by !== filters.me)} onClear={clear} />
+
+      {q.error && <ErrorNote error={q.error} />}
+      {/* A failed check keeps the last list on screen, under the error. */}
+      {!q.data ? (
+        q.isPending && (
         <div className="flex justify-center py-10">
           <Spinner />
         </div>
+        )
       ) : q.data.rows.length === 0 ? (
         <div className="rounded-xl border border-stone-200 bg-white">
-          <Empty>{show === "open" ? "Nothing open. Nice work." : "No tasks match these filters."}</Empty>
+          <Empty>{search || priority ? "No tasks match these filters." : nothing[show]}</Empty>
         </div>
       ) : (
-        <ul className={`divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white shadow-sm ${q.isFetching ? "opacity-60" : ""}`}>
+        <ul className={`divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white shadow-sm transition-opacity duration-200 ${q.isPlaceholderData ? "opacity-60" : ""}`}>
           {q.data.rows.map((t) => (
-            <li key={t.id} className="relative flex flex-wrap items-start gap-3 px-4 py-3 hover:bg-brand-50/40">
+            <li key={t.id} className={`relative flex flex-wrap items-start gap-x-4 gap-y-2 px-4 py-3 hover:bg-brand-50/40 ${news.some((n) => n.id === t.id) ? "just-moved" : ""}`}>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     {/* after:inset-0 stretches the link over the row; the Start/Done buttons sit above it */}
@@ -150,7 +182,6 @@ export default function Tasks() {
                     >
                       {t.title}
                     </Link>
-                    <Badge tone={taskStatusTone[t.status]}>{taskStatusLabel[t.status]}</Badge>
                     {(t.priority === "high" || t.priority === "urgent") && <Badge tone={priorityTone[t.priority]}>{priorityLabel[t.priority]}</Badge>}
                     {t.overdue && <Badge tone="red">Overdue</Badge>}
                   </div>
@@ -166,14 +197,23 @@ export default function Tasks() {
                     )}
                     {t.decision_ref_no && <span>Part of {t.decision_ref_no}</span>}
                   </p>
+                  {t.noted?.note && (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-sm text-stone-700">
+                      <MessageSquareText className="mt-0.5 size-3.5 shrink-0 text-stone-500" aria-label="Last note" />
+                      <span className="line-clamp-2 min-w-0">
+                        {t.noted.note} <span className="text-xs whitespace-nowrap text-stone-500">{t.noted.created_by_name}, {timeAgo(t.noted.created_at)}</span>
+                      </span>
+                    </p>
+                  )}
                 </div>
+                <TaskStatusNow t={t} />
                 <TaskQuickActions task={t} />
             </li>
           ))}
         </ul>
       )}
 
-      <Pager page={page} total={total} size={TASK_PAGE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
+      <Pager page={page} total={total} size={PAGE_SIZE} onPage={(p) => update({ page: p > 0 ? String(p) : "" })} />
     </div>
   );
 }

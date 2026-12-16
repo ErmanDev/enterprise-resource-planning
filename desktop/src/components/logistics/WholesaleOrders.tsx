@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { formatDate, formatInt } from "../../lib/format";
-import { DISPATCHES_PAGE, useOrdersToDispatch, useReleaseOrder, type WaitingOrder } from "../../lib/logistics";
+import { useOrdersToDispatch, useReleaseOrder, type WaitingOrder } from "../../lib/logistics";
 import { blankToNull, Button, Input } from "../form";
 import { Pager } from "../Pager";
 import { ErrorNote, QueryState } from "../ui";
+import { PAGE_SIZE } from "../../lib/paging";
 
 /** Wholesale orders waiting to go out. Releasing one takes the stock off and marks the order delivered. */
 export function WholesaleOrders() {
@@ -33,7 +34,7 @@ export function WholesaleOrders() {
                 ))}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={DISPATCHES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </>
         )}
       </QueryState>

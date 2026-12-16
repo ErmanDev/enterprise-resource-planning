@@ -6,10 +6,11 @@ import { Button, Input, Select } from "../components/form";
 import { Pager } from "../components/Pager";
 import { usePeriod } from "../components/Period";
 import { Badge, QueryState } from "../components/ui";
-import { AUDIT_AREAS, AUDIT_PAGE, allAuditTrail, auditChanges, useAuditTrail, type AuditRow } from "../lib/audit";
+import { AUDIT_AREAS, allAuditTrail, auditChanges, useAuditTrail, type AuditRow } from "../lib/audit";
 import { useAuth } from "../lib/auth";
 import type { Column } from "../lib/export";
 import { tableLabel } from "../lib/format";
+import { PAGE_SIZE } from "../lib/paging";
 
 const SHOWN = 2;
 const when = (iso: string) => new Date(iso).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "medium", timeZone: "Asia/Manila" });
@@ -140,7 +141,7 @@ export default function AuditTrail() {
                   })}
                 </tbody>
               </table>
-              <Pager page={page} total={total} size={AUDIT_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+              <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
             </div>
           )}
         </QueryState>

@@ -9,11 +9,12 @@ import { Pager } from "../components/Pager";
 import { Tabs, useTab } from "../components/Tabs";
 import { ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { allBranchReports, BRANCH_REPORTS_PAGE, useBranchReports, useSubmitBranchReport, type BranchReportRow, type BranchStockLine } from "../lib/branch";
+import { allBranchReports, useBranchReports, useSubmitBranchReport, type BranchReportRow, type BranchStockLine } from "../lib/branch";
 import { formatDate, formatInt, formatPeso, todayIso } from "../lib/format";
 import { useSalesTotals } from "../lib/sales";
 import { useBranches, useLocations } from "../lib/setup";
 import { useDaySummary } from "../lib/stock";
+import { PAGE_SIZE } from "../lib/paging";
 
 const signed = (n: number) => (n === 0 ? "Balanced" : n < 0 ? `${formatPeso(-n)} short` : `${formatPeso(n)} over`);
 const diffClass = (n: number) => (n < 0 ? "text-red-700" : n > 0 ? "text-amber-700" : "text-emerald-700");
@@ -186,7 +187,7 @@ function DailyReports() {
                     ))}
                   </tbody>
                 </table>
-                <Pager page={page} total={total} size={BRANCH_REPORTS_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+                <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
               </div>
             )}
           </QueryState>

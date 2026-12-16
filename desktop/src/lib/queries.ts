@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ACTIVITY_COLUMNS, type ActivityRow } from "./activity";
 import { core, hr } from "./supabase";
 import type {
   AccountWithoutLogin,
-  ActivityRow,
   DashboardCounts,
   ExpiringDocument,
   HeadcountRow,
@@ -50,9 +50,16 @@ export const useExpiringDocuments = (enabled: boolean) =>
     enabled,
     queryFn: async () =>
       unwrap<ExpiringDocument[]>(
-        await hr().from("v_expiring_documents").select("*").order("expires_on", { ascending: true }).limit(20),
+        // Not doc_number: this is saved on the computer, and ID numbers are restricted.
+        await hr()
+          .from("v_expiring_documents")
+          .select("id, ref_no, doc_type, expires_on, days_left, employee_id, employee_ref_no, employee_name, branch_id")
+          .order("expires_on", { ascending: true }).limit(20),
       ),
   });
+
+/** Enough rows for a short feed: one action is often several rows (lib/activity.ts). */
+export const ACTIVITY_ROWS = 60;
 
 export const useRecentActivity = (enabled: boolean) =>
   useQuery({
@@ -61,7 +68,13 @@ export const useRecentActivity = (enabled: boolean) =>
     ...LIVE,
     queryFn: async () =>
       unwrap<ActivityRow[]>(
-        await hr().from("v_recent_activity").select("*").order("occurred_at", { ascending: false }).limit(15),
+        await hr()
+          .from("v_audit_trail")
+          .select(ACTIVITY_COLUMNS)
+          .order("occurred_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(ACTIVITY_ROWS)
+          .returns<ActivityRow[]>(),
       ),
   });
 

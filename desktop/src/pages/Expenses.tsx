@@ -8,7 +8,6 @@ import { Badge, ErrorNote, QueryState } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   allExpenses,
-  EXPENSES_PAGE,
   expenseLabel,
   expenseTone,
   openReceipt,
@@ -32,6 +31,7 @@ import {
 } from "../lib/expenses";
 import { formatDate, formatPeso, monthRange, todayIso } from "../lib/format";
 import { useBranches } from "../lib/setup";
+import { PAGE_SIZE } from "../lib/paging";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
@@ -199,7 +199,7 @@ function ExpenseList({ view }: { view: ExpenseView }) {
               ))}
             </tbody>
           </table>
-          <Pager page={page} total={total} size={EXPENSES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+          <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
         </div>
       )}
     </QueryState>
@@ -462,7 +462,6 @@ function Categories() {
   );
 }
 
-const BUDGET_PAGE = 10;
 
 /** Budget vs actual for a month; finance sets the budgets. */
 function Budget() {
@@ -546,7 +545,7 @@ function Budget() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
-                {rows.slice(page * BUDGET_PAGE, page * BUDGET_PAGE + BUDGET_PAGE).map((r) => {
+                {rows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE).map((r) => {
                   const b = r.budget === null ? null : Number(r.budget);
                   const left = b === null ? null : b - Number(r.spent);
                   const used = b ? Math.round((Number(r.spent) / b) * 100) : null;
@@ -572,7 +571,7 @@ function Budget() {
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={rows.length} size={BUDGET_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={rows.length} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </>
         )}
       </QueryState>

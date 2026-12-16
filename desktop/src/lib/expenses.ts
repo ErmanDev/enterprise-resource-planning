@@ -5,6 +5,7 @@ import { core, supabase } from "./supabase";
 import { save } from "./outbox";
 import { isOnline } from "./net";
 import { formatPeso } from "./format";
+import { PAGE_SIZE } from "./paging";
 
 export type ExpenseStatus = "pending" | "approved" | "rejected" | "cancelled";
 export const expenseLabel: Record<ExpenseStatus, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled" };
@@ -50,7 +51,6 @@ export interface ExpenseTotalRow {
   pending_count: number;
 }
 
-export const EXPENSES_PAGE = 8;
 
 export type ExpenseView = { mode: "decide" } | { mode: "list"; status: ExpenseStatus | ""; from: string; to: string };
 
@@ -72,7 +72,7 @@ export const useExpenses = (view: ExpenseView, page: number) =>
     queryKey: ["expenses", "list", view, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await expenseQuery(view).range(page * EXPENSES_PAGE, page * EXPENSES_PAGE + EXPENSES_PAGE - 1);
+      const res = await expenseQuery(view).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as ExpenseRow[], total: res.count ?? 0 };
     },
@@ -158,7 +158,7 @@ export const useSetCategoryActive = () =>
   useExpenseMutation(async (v: { id: string; active: boolean }) => check(await core().from("expense_categories").update({ is_active: v.active }).eq("id", v.id)));
 
 /** Opens an uploaded file in the browser (or the system viewer in the desktop app) with a link that works for 5 minutes. */
-export async function openFile(bucket: "receipts" | "deduction-photos", path: string) {
+export async function openFile(bucket: "receipts" | "deduction-photos" | "message-files", path: string) {
   const res = await supabase.storage.from(bucket).createSignedUrl(path, 300);
   if (res.error) throw new Error(res.error.message);
   if ("__TAURI_INTERNALS__" in window) await openUrl(res.data.signedUrl);

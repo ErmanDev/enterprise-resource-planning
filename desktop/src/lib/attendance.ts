@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { hr } from "./supabase";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export type AttendanceStatus = "present" | "late" | "half_day" | "absent" | "on_leave" | "day_off";
 export type BoardStatus = AttendanceStatus | "not_in";
@@ -86,46 +87,80 @@ export const inputTime = (iso: string | null) =>
 /** A Manila date + "HH:MM" as an instant. */
 export const manilaInstant = (date: string, time: string) => (time ? `${date}T${time}:00+08:00` : null);
 
-export const useToday = (enabled: boolean) =>
+const range = (page: number) => [page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1] as const;
+
+/** Today's board, one page: filtered by branch and status on the server. */
+export const useToday = (f: { branch: string; status: BoardStatus | "" }, page: number) =>
   useQuery({
-    queryKey: ["attendance", "today"],
-    enabled,
+    queryKey: ["attendance", "today", f.branch, f.status, page],
+    placeholderData: keepPreviousData,
     refetchInterval: 60_000,
-    queryFn: async () =>
-      unwrap<TodayRow[]>(await hr().from("v_attendance_today").select("*").order("branch_name").order("employee_name")),
+    queryFn: async () => {
+      let q = hr().from("v_attendance_today").select("*", { count: "exact" });
+      if (f.branch) q = q.eq("branch_name", f.branch);
+      if (f.status) q = q.eq("status", f.status);
+      const res = await q.order("branch_name").order("employee_name").order("employee_id").range(...range(page));
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as TodayRow[], total: res.count ?? 0 };
+    },
   });
 
-export const useMyAttendance = (me: string | undefined) =>
+/**
+ * Branch and status of every active employee today, for the branch list and the status counts.
+ * One short row per active staff member (tens, not thousands), so no paging.
+ */
+export const useTodayCounts = () =>
   useQuery({
-    queryKey: ["attendance", "mine", me],
+    queryKey: ["attendance", "today", "counts"],
+    refetchInterval: 60_000,
+    queryFn: async () =>
+      unwrap<{ branch_name: string; status: BoardStatus }[]>(await hr().from("v_attendance_today").select("branch_name, status").order("branch_name")),
+  });
+
+/** My records, newest first, one page at a time. */
+export const useMyAttendance = (me: string | undefined, page: number) =>
+  useQuery({
+    queryKey: ["attendance", "mine", me, page],
+    enabled: Boolean(me),
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await hr()
+        .from("v_attendance")
+        .select("*", { count: "exact" })
+        .eq("employee_id", me!)
+        .order("work_date", { ascending: false })
+        .order("id")
+        .range(...range(page));
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as AttendanceRow[], total: res.count ?? 0 };
+    },
+  });
+
+/** My two latest records: enough to find today's and an open night shift that began yesterday. */
+export const useMyShift = (me: string | undefined) =>
+  useQuery({
+    queryKey: ["attendance", "shift", me],
     enabled: Boolean(me),
     queryFn: async () =>
       unwrap<AttendanceRow[]>(
-        await hr().from("v_attendance").select("*").eq("employee_id", me!).order("work_date", { ascending: false }).limit(31),
+        await hr().from("v_attendance").select("*").eq("employee_id", me!).order("work_date", { ascending: false }).order("id").limit(2),
       ),
   });
 
-export const useSummary = (from: string, to: string, enabled: boolean) =>
+/** Per-person totals for a date range, one page at a time. */
+export const useSummary = (from: string, to: string, page: number) =>
   useQuery({
-    queryKey: ["attendance", "summary", from, to],
-    enabled,
-    queryFn: async () => unwrap<SummaryRow[]>(await hr().rpc("attendance_summary", { p_from: from, p_to: to })),
-  });
-
-export const useHistory = (from: string, to: string, employeeId: string, enabled: boolean) =>
-  useQuery({
-    queryKey: ["attendance", "history", from, to, employeeId],
-    enabled: enabled && Boolean(employeeId),
-    queryFn: async () =>
-      unwrap<AttendanceRow[]>(
-        await hr()
-          .from("v_attendance")
-          .select("*")
-          .eq("employee_id", employeeId)
-          .gte("work_date", from)
-          .lte("work_date", to)
-          .order("work_date", { ascending: false }),
-      ),
+    queryKey: ["attendance", "summary", from, to, page],
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const res = await hr()
+        .rpc("attendance_summary", { p_from: from, p_to: to }, { count: "exact" })
+        .order("employee_name")
+        .order("employee_id")
+        .range(...range(page));
+      if (res.error) throw new Error(res.error.message);
+      return { rows: (res.data ?? []) as SummaryRow[], total: res.count ?? 0 };
+    },
   });
 
 function useAttendanceMutation<A>(fn: (a: A) => Promise<unknown>) {

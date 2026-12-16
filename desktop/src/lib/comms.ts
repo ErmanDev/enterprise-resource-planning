@@ -1,6 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { core, hr } from "./supabase";
+import { core, hr, supabase } from "./supabase";
+import { isOnline } from "./net";
 import { save } from "./outbox";
+import { PAGE_SIZE } from "./paging";
 
 export type AnnouncementKind = "announcement" | "instruction" | "recognition";
 export const announcementKindLabel: Record<AnnouncementKind, string> = { announcement: "Announcement", instruction: "Instruction", recognition: "Recognition" };
@@ -22,6 +24,9 @@ export interface AnnouncementRow {
   for_me: boolean;
   can_follow: boolean;
   ack_count: number | null;
+  taken_down_at: string | null;
+  taken_down_by_name: string | null;
+  can_take_down: boolean;
   audience_size: number | null;
 }
 
@@ -35,7 +40,6 @@ export interface Attention {
   my_concerns_open: number;
 }
 
-export const ANNOUNCEMENTS_PAGE = 5;
 
 function check<T>(res: { data: unknown; error: { message: string } | null }): T {
   if (res.error) throw new Error(res.error.message);
@@ -54,7 +58,7 @@ export const useAnnouncements = (view: "mine" | "posted", page: number) =>
         .eq(view === "mine" ? "for_me" : "can_follow", true)
         .order("posted_at", { ascending: false })
         .order("id")
-        .range(page * ANNOUNCEMENTS_PAGE, page * ANNOUNCEMENTS_PAGE + ANNOUNCEMENTS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as AnnouncementRow[], total: res.count ?? 0 };
     },
@@ -77,10 +81,8 @@ function useCommsMutation<A, R>(fn: (a: A) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["comms"] });
-      void qc.invalidateQueries({ queryKey: ["dashboard", "attention"] });
-    },
+    // Done only once the screen shows the change.
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["comms"] }), qc.invalidateQueries({ queryKey: ["dashboard", "attention"] })]),
   });
 }
 
@@ -97,6 +99,8 @@ export const usePostAnnouncement = () =>
       }),
     ),
   );
+
+export const useTakeDown = () => useCommsMutation(async (id: string) => check(await core().rpc("take_down_announcement", { p_id: id })));
 
 export const useAcknowledge = () => useCommsMutation(async (id: string) => check(await save("core.acknowledge_announcement", { p_id: id }, "Acknowledge announcement")));
 
@@ -135,7 +139,6 @@ export interface ReplyRow {
   is_mine: boolean;
 }
 
-export const CONCERNS_PAGE = 7;
 export type ConcernView = "review" | "mine" | "all";
 
 export const useConcerns = (view: ConcernView, page: number) =>
@@ -149,7 +152,7 @@ export const useConcerns = (view: ConcernView, page: number) =>
       const res = await q
         .order("last_activity_at", { ascending: false })
         .order("id")
-        .range(page * CONCERNS_PAGE, page * CONCERNS_PAGE + CONCERNS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as ConcernRow[], total: res.count ?? 0 };
     },
@@ -200,9 +203,18 @@ export interface MessageRow {
   created_at: string;
   sender_name: string | null;
   is_mine: boolean;
+  /** The text as written (`body` also names the file, for older phones). */
+  message_text: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  attachment_type: string | null;
+  attachment_size: number | null;
+  /** My messages only: how many of the others have read it, out of how many. */
+  read_count: number | null;
+  others_count: number | null;
 }
 
-export const CONVERSATIONS_PAGE = 8;
+/** New messages arrive by themselves (lib/live.ts); this only catches what a weak connection missed. */
 const POLL = 15_000;
 
 export const useConversations = (page: number) =>
@@ -216,7 +228,7 @@ export const useConversations = (page: number) =>
         .select("*", { count: "exact" })
         .order("last_message_at", { ascending: false })
         .order("id")
-        .range(page * CONVERSATIONS_PAGE, page * CONVERSATIONS_PAGE + CONVERSATIONS_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as ConversationRow[], total: res.count ?? 0 };
     },
@@ -259,3 +271,33 @@ export const useStartConversation = () =>
   );
 
 export const useMarkRead = () => useCommsMutation(async (conversationId: string) => check(await save("core.mark_conversation_read", { p_conversation_id: conversationId }, "Mark messages read")));
+
+// ---- Photos and files in messages ------------------------------------------
+export const MESSAGE_FILE_MAX = 10 * 1024 * 1024;
+/** What the message-files bucket accepts (see the message_attachments migration). */
+export const MESSAGE_FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,image/heic,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+
+/** Uploads into message-files/<conversation id>/, then adds it to the conversation. Needs a connection. */
+export const useSendAttachment = () =>
+  useCommsMutation(async (v: { conversationId: string; file: File; body: string | null }) => {
+    if (!isOnline()) throw new Error("Sending a photo or file needs internet. Try again when you're back online.");
+    if (v.file.size > MESSAGE_FILE_MAX) throw new Error(`${v.file.name} is over 10 MB.`);
+    const safe = v.file.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file";
+    const path = `${v.conversationId}/${crypto.randomUUID()}-${safe}`;
+    const up = await supabase.storage.from("message-files").upload(path, v.file, { contentType: v.file.type || undefined });
+    if (up.error) throw new Error(/mime|type/i.test(up.error.message) ? `${v.file.name}: this kind of file can't be sent. Send a photo, PDF, Word, Excel, PowerPoint or text file.` : up.error.message);
+    return check<number>(await core().rpc("send_attachment", { p_conversation_id: v.conversationId, p_path: path, p_name: v.file.name, p_body: v.body }));
+  });
+
+/** A link to a message's file that works for an hour (for showing photos in the thread). */
+export const useMessageFileUrl = (path: string | null) =>
+  useQuery({
+    queryKey: ["comms", "file-url", path],
+    enabled: !!path,
+    staleTime: 50 * 60_000,
+    queryFn: async () => {
+      const res = await supabase.storage.from("message-files").createSignedUrl(path!, 3600);
+      if (res.error) throw new Error(res.error.message);
+      return res.data.signedUrl;
+    },
+  });

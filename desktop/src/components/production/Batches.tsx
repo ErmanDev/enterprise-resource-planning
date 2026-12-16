@@ -3,13 +3,14 @@ import { useState, type ReactNode } from "react";
 import { useAuth } from "../../lib/auth";
 import type { Column } from "../../lib/export";
 import { formatDate, formatInt, todayIso } from "../../lib/format";
-import { allBatches, BATCHES_PAGE, pct, useBatches, type BatchRow } from "../../lib/production";
+import { allBatches, pct, useBatches, type BatchRow } from "../../lib/production";
 import { useSuppliers } from "../../lib/suppliers";
 import { ExportButton } from "../ExportButton";
 import { Button, Select } from "../form";
 import { Pager } from "../Pager";
 import { Badge, QueryState } from "../ui";
 import { CandlingForm } from "./CandlingForm";
+import { PAGE_SIZE } from "../../lib/paging";
 
 const columns: Column<BatchRow>[] = [
   ["Batch", (b) => b.ref_no],
@@ -164,7 +165,7 @@ export function Batches({ loadForm }: { loadForm: (onDone: (msg: string | null) 
                 })}
               </tbody>
             </table>
-            <Pager page={page} total={total} size={BATCHES_PAGE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
+            <Pager page={page} total={total} size={PAGE_SIZE} onPage={setPage} className="border-t border-stone-100 px-4 py-2" />
           </div>
         )}
       </QueryState>

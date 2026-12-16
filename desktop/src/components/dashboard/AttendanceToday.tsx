@@ -1,13 +1,13 @@
 import { CalendarCheck } from "lucide-react";
 import { Link } from "react-router";
-import { attendanceLabel, attendanceTone, useToday, type BoardStatus } from "../../lib/attendance";
+import { attendanceLabel, attendanceTone, useTodayCounts, type BoardStatus } from "../../lib/attendance";
 import { Badge, Card, QueryState } from "../ui";
 
 const ORDER: BoardStatus[] = ["present", "late", "not_in", "absent", "on_leave", "day_off", "half_day"];
 
 /** Managers: today's attendance at a glance, per branch. */
 export default function AttendanceToday() {
-  const q = useToday(true);
+  const q = useTodayCounts();
   return (
     <Card
       title="Today's attendance"

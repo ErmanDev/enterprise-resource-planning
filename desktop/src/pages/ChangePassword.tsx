@@ -1,7 +1,7 @@
 import { KeyRound, LogOut } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
-import { Button, Field, Input } from "../components/form";
+import { Button, Field, PasswordInput } from "../components/form";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
 
@@ -41,10 +41,10 @@ export default function ChangePassword({ forced = false }: { forced?: boolean })
   const form = (
     <form onSubmit={(e) => void onSubmit(e)} className="space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
       <Field label="New password" required hint={`At least ${MIN_LENGTH} characters. Don't reuse the temporary password.`}>
-        <Input type="password" required autoFocus autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <PasswordInput aria-label="New password" required autoFocus autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Field>
       <Field label="Type it again" required>
-        <Input type="password" required autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+        <PasswordInput aria-label="New password again" required autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
       </Field>
       {error && <ErrorNote error={error} />}
       {done && !forced && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Password changed.</p>}

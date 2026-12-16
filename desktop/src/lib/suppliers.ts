@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchAll } from "./export";
 import { core } from "./supabase";
+import { PAGE_SIZE } from "./paging";
 
 export interface SupplierInput {
   name: string;
@@ -82,9 +83,6 @@ export interface DeliveryRow {
   received_by: string | null;
 }
 
-/** One line per delivery: this many fit 1366×768 under the tabs. */
-export const DELIVERIES_PAGE = 8;
-
 const deliveryQuery = (supplierId: string, noCost: boolean) => {
   let q = core().from("v_deliveries").select("*", { count: "exact" });
   if (supplierId) q = q.eq("supplier_id", supplierId);
@@ -98,7 +96,7 @@ export const useDeliveries = (supplierId: string, noCost: boolean, page: number)
     queryKey: ["suppliers", "deliveries", supplierId, noCost, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await deliveryQuery(supplierId, noCost).range(page * DELIVERIES_PAGE, page * DELIVERIES_PAGE + DELIVERIES_PAGE - 1);
+      const res = await deliveryQuery(supplierId, noCost).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DeliveryRow[], total: res.count ?? 0 };
     },

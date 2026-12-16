@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { cached } from "../lib/cached";
+import { useDraft } from "../lib/drafts";
 import { save, waiting, type Op } from "../lib/outbox";
 import { core } from "../lib/supabase";
 import { shortDate, todayManila } from "../lib/time";
@@ -33,14 +34,14 @@ const statusLabel = { open: "Waiting", in_review: "Being looked at", resolved: "
 export default function ConcernsCard({ refreshKey }: { refreshKey: number }) {
   const [mine, setMine] = useState<Concern[]>([]);
   const [queued, setQueued] = useState<Op[]>([]); // raised or answered offline, not sent yet
-  const [raising, setRaising] = useState(false);
-  const [kind, setKind] = useState<Kind>("concern");
-  const [subject, setSubject] = useState("");
-  const [body, setBody] = useState("");
-  const [confidential, setConfidential] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [raising, setRaising] = useDraft("concern:raising", false);
+  const [kind, setKind] = useDraft<Kind>("concern:kind", "concern");
+  const [subject, setSubject] = useDraft("concern:subject", "");
+  const [body, setBody] = useDraft("concern:body", "");
+  const [confidential, setConfidential] = useDraft("concern:confidential", false);
+  const [open, setOpen] = useDraft<string | null>("concern:open", null);
   const [replies, setReplies] = useState<Reply[]>([]);
-  const [answer, setAnswer] = useState("");
+  const [answer, setAnswer] = useDraft("concern:answer", "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -72,6 +73,11 @@ export default function ConcernsCard({ refreshKey }: { refreshKey: number }) {
     void load();
   }, [load, refreshKey]);
 
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- loadReplies() only sets state after its await
+    if (open) void loadReplies(open);
+  }, [open, loadReplies]);
+
   async function raise() {
     setBusy(true);
     const { error } = await save("core.submit_concern", { p_kind: kind, p_subject: subject, p_body: body, p_confidential: confidential }, `Concern: ${subject.trim()}`);
@@ -86,11 +92,10 @@ export default function ConcernsCard({ refreshKey }: { refreshKey: number }) {
     setBusy(false);
   }
 
-  async function toggle(id: string) {
+  function toggle(id: string) {
     setAnswer("");
-    if (open === id) return setOpen(null);
-    setOpen(id);
-    await loadReplies(id);
+    setReplies([]);
+    setOpen(open === id ? null : id);
   }
 
   async function reply(id: string) {
@@ -141,7 +146,7 @@ export default function ConcernsCard({ refreshKey }: { refreshKey: number }) {
         ))}
       {mine.map((c) => (
         <View key={c.id} style={s.item}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${c.subject}, ${statusLabel[c.status]}`} onPress={() => void toggle(c.id)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${c.subject}, ${statusLabel[c.status]}`} onPress={() => toggle(c.id)}>
             <Text style={s.title}>{c.subject}</Text>
             <Text style={[s.small, c.status === "resolved" && s.good]}>
               {[statusLabel[c.status], kindLabel[c.kind], c.is_confidential ? "Confidential" : null, `${c.reply_count} ${c.reply_count === 1 ? "answer" : "answers"}`, shortDate(todayManila(new Date(c.last_activity_at)))]

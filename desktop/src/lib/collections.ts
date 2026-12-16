@@ -3,13 +3,23 @@ import { fetchAll } from "./export";
 import { core } from "./supabase";
 import { save } from "./outbox";
 import { formatPeso, todayIso } from "./format";
+import { PAGE_SIZE } from "./paging";
 
 export type CollectionStatus = "unpaid" | "short" | "settled" | "over";
 
 export const statusLabel: Record<CollectionStatus, string> = { unpaid: "Pending", short: "Shortage", settled: "Settled", over: "Excess" };
 export const statusTone = { unpaid: "red", short: "amber", settled: "green", over: "blue" } as const;
 
-export interface Payment {
+/** Set once a payment is voided; it then counts in no total. */
+export interface Voidable {
+  /** Missing only on rows kept from before payments could be voided. */
+  id?: string;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
+}
+
+export interface Payment extends Voidable {
   ref_no: string;
   received_on: string;
   cash: number;
@@ -69,9 +79,6 @@ export interface CollectionRow {
   settlements: Settlement[];
 }
 
-/** Rows have payment lines under them: this many fit 1366×768 without scrolling. */
-export const COLLECTIONS_PAGE = 5;
-
 export type CollectionView = { mode: "day"; day: string } | { mode: "outstanding" };
 
 const collectionQuery = (view: CollectionView) => {
@@ -88,7 +95,7 @@ export const useCollections = (view: CollectionView, page: number) =>
     queryKey: ["collections", "list", view, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await collectionQuery(view).range(page * COLLECTIONS_PAGE, page * COLLECTIONS_PAGE + COLLECTIONS_PAGE - 1);
+      const res = await collectionQuery(view).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as CollectionRow[], total: res.count ?? 0 };
     },
@@ -128,6 +135,20 @@ export const useRecordCollection = () => {
   });
 };
 
+export type PaymentKind = "collection" | "branch_remittance" | "wholesale_payment";
+
+export const useVoidPayment = (kind: PaymentKind) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; reason: string }) => {
+      const res = await core().rpc(`void_${kind}`, { p_id: v.id, p_reason: v.reason });
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [kind === "wholesale_payment" ? "wholesale" : "collections"] }),
+  });
+};
+
 export const useSettle = () => {
   const qc = useQueryClient();
   return useMutation({
@@ -152,9 +173,6 @@ export interface StatementRow {
   credit: number | null;
   balance: number;
 }
-
-/** Statement rows on screen per page; printing shows them all. */
-export const STATEMENT_PAGE = 7;
 
 /** Every entry for one vendor or kiosk in the period, opening balance first. A month is at most ~100 rows. */
 export const useStatement = (locationId: string | null, from: string, to: string) =>
@@ -212,9 +230,10 @@ export interface DriverCollectionRow {
   turned_gcash: number | null;
   driver_short: number | null;
   turnover_note: string | null;
+  /** The payment it became was voided. */
+  voided_at: string | null;
+  void_reason: string | null;
 }
-
-export const DRIVER_PAGE = 8;
 
 /** Still with the driver first, then the latest hand-overs. */
 export const useDriverCollections = (page: number) =>
@@ -228,7 +247,7 @@ export const useDriverCollections = (page: number) =>
         .order("turned_over_at", { ascending: false, nullsFirst: true })
         .order("collected_on", { ascending: false })
         .order("id")
-        .range(page * DRIVER_PAGE, page * DRIVER_PAGE + DRIVER_PAGE - 1);
+        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DriverCollectionRow[], total: res.count ?? 0 };
     },
@@ -271,7 +290,6 @@ export interface DeductionRow {
 }
 
 export type DeductionView = { mode: "pending" } | { mode: "month"; from: string; to: string };
-export const DEDUCTIONS_PAGE = 8;
 
 const deductionQuery = (view: DeductionView) => {
   const q = core().from("v_deductions").select("*", { count: "exact" });
@@ -285,7 +303,7 @@ export const useDeductions = (view: DeductionView, page: number) =>
     queryKey: ["collections", "deductions", view, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await deductionQuery(view).range(page * DEDUCTIONS_PAGE, page * DEDUCTIONS_PAGE + DEDUCTIONS_PAGE - 1);
+      const res = await deductionQuery(view).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as DeductionRow[], total: res.count ?? 0 };
     },
@@ -329,8 +347,6 @@ export interface BranchRemittanceRow {
   concerns: string | null;
 }
 
-export const REMITTANCES_PAGE = 7;
-
 const remittanceQuery = (open: boolean) => {
   const q = core().from("v_branch_remittances").select("*", { count: "exact" });
   return (open ? q.neq("status", "settled") : q).order("report_date", { ascending: false }).order("report_ref", { ascending: false });
@@ -341,7 +357,7 @@ export const useBranchRemittances = (open: boolean, page: number) =>
     queryKey: ["collections", "branches", open, page],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      const res = await remittanceQuery(open).range(page * REMITTANCES_PAGE, page * REMITTANCES_PAGE + REMITTANCES_PAGE - 1);
+      const res = await remittanceQuery(open).range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (res.error) throw new Error(res.error.message);
       return { rows: (res.data ?? []) as BranchRemittanceRow[], total: res.count ?? 0 };
     },

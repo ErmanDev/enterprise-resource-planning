@@ -1,7 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import logo from "../assets/logo.jpg";
-import { Button, Input } from "../components/form";
+import { Button, Input, PasswordInput } from "../components/form";
 import { ErrorNote } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { isOnline, onOnlineChange } from "../lib/net";
@@ -50,13 +50,11 @@ export default function Login() {
           </label>
           <label className="block">
             <span className="mb-1 block text-sm font-medium text-stone-700">Password</span>
-            <Input
-              type="password"
+            <PasswordInput
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-             
             />
           </label>
 
